@@ -1,4 +1,4 @@
-import { hq, NAMES, AGENTS, KINDS, isRef, deptOf, deptsOf, setDept, addDept, dropDept, departmentModel, models, setModel, currentPick, settle, startJob, startPlan, folders, inside, back, hide, readText, notesOf, keepGame, dropGame, universeOf, report, send, keepPicture, setGoal, auto, progress, pretty, VERSION } from "./engine.js";
+import { hq, NAMES, AGENTS, KINDS, codes, isRef, deptOf, deptsOf, setDept, addDept, dropDept, departmentModel, models, setModel, currentPick, settle, startJob, startPlan, folders, inside, back, hide, readText, notesOf, keepGame, dropGame, universeOf, report, send, keepPicture, setGoal, auto, progress, pretty, VERSION } from "./engine.js";
 import { el, rich, copyButton } from "./text.js";
 import { picture } from "./pictures.js";
 import { drawOver } from "./draw.js";
@@ -14,7 +14,7 @@ export function openModels(g, target) {
   const part = (who) => {
     const now = now4(who);
     choice[who] = { model: now.model || "", effort: now.effort || "" };
-    const box = el("section", { class: "is-" + who }, el("div", {}, el("h3", { text: NAMES[who] }), el("small", { text: ROLE[who] })));
+    const box = el("section", { class: "is-" + who }, el("div", {}, el("h3", { text: NAMES[who] }), el("small", { text: target && target.role ? target.role[who] : ROLE[who] })));
     const body = el("div", { class: "options" }, el("p", { class: "soft", text: `Asking ${who === "claude" ? "Claude Code" : "Codex"} which models you have` }));
     box.append(body);
     const load = (again) => models(who, again).then((list) => {
@@ -85,7 +85,7 @@ export function openReport(since, title) {
     const fresh = r.done.flatMap((d) => (d.room ? d.made.map((as) => ({ room: d.room, f: d.room.files.find((f) => f.name === ((d.room.state.saved || []).find((s) => s.as === as) || {}).file) })) : [])).filter((x) => x.f && seen(x.f));
     const looks = r.looks.flatMap(looksOf).filter((x) => !x.mark).length;
     return el("section", { class: "card" }, el("div", { class: "who" }, cover(r.game), el("h3", { text: r.game.name })),
-      r.done.length ? el("div", {}, el("b", { text: "Finished" }), ...r.done.map((d) => line(`${d.title}${d.made.length ? `, ${d.made.length} file${d.made.length === 1 ? "" : "s"} saved` : ", nothing saved"}`))) : "",
+      r.done.length ? el("div", {}, el("b", { text: "Finished" }), ...r.done.map((d) => line(`${d.title}${d.made.length ? `, ${d.made.length} file${d.made.length === 1 ? "" : "s"} saved` : d.room && codes(d.room) ? "" : ", nothing saved"}`))) : "",
       fresh.length ? el("div", { class: "thumbs" }, ...fresh.slice(0, 8).map((x) => thumb(x.room, x.f, () => (shut(), pictureBox(x.room, x.f))))) : "",
       looks || r.asks.length ? el("div", {}, el("b", { text: "Waiting on you" }), looks ? line(`${looks} to look at`, button("Go through them", () => (shut(), face.game(r.game), face.looks()), "main")) : "", ...r.asks.slice(0, 4).map((n) => line(n.text, button("Answer", () => (shut(), face.game(homeOf(n.from)), face.show("needs")))))) : "",
       r.running.length ? el("div", {}, el("b", { text: "Running now" }), ...r.running.map((j) => line(`${j.state.job.title}: ${jobState(j)}`, button("Open", () => (shut(), face.room(j)), "quiet")))) : "",
@@ -177,13 +177,13 @@ export function openDept(g, id) {
     shut();
     dropDept(g, id);
   }, "quiet") : el("span");
-  dialog("gameBox", d.name, el("div", { class: "mid" }, el("p", { class: "soft", text: d.does + "." + (d.locked ? " This one is closed for now. Its work changes the game in Studio, and the app has to be able to do that safely first. You can already write its rules." : "") }),
+  dialog("gameBox", d.name, el("div", { class: "mid" }, el("p", { class: "soft", text: d.does + "." + (d.locked ? " This one is closed for now. You can already write its rules." : d.kind === "script" ? " You read every old and new line first, and nothing changes in Studio until you press Put it in." : "") }),
     deptForm(v),
     tasteList(g, id),
-    d.locked ? "" : el("div", { class: "field" }, el("span", { text: "Who works here" }), el("div", { class: "ends" }, el("small", { text: `Codex makes it: ${label("codex")}` }), d.kind === "picture" ? "" : el("small", { text: `Claude checks it: ${label("claude")}` })), button("Change models", () => {
+    d.locked ? "" : el("div", { class: "field" }, el("span", { text: "Who works here" }), el("div", { class: "ends" }, ...(d.kind === "script" ? [el("small", { text: `Claude writes it: ${label("claude")}` }), el("small", { text: `Codex gives it a second look: ${label("codex")}` })] : [el("small", { text: `Codex makes it: ${label("codex")}` }), d.kind === "picture" ? "" : el("small", { text: `Claude checks it: ${label("claude")}` })])), button("Change models", () => {
       shut();
       setDept(g, id, { rules: v.rules });
-      openModels(g, { title: `Models for ${d.name}`, crew: d.kind === "picture" ? ["codex"] : AGENTS, pick: (who) => departmentModel(g, d, who), save: (who, pick) => setDept(g, id, { [who]: pick }) });
+      openModels(g, { title: `Models for ${d.name}`, crew: d.kind === "picture" ? ["codex"] : AGENTS, ...(d.kind === "script" ? { role: { claude: "Writes the scripts", codex: "Gives them a second look" } } : {}), pick: (who) => departmentModel(g, d, who), save: (who, pick) => setDept(g, id, { [who]: pick }) });
     })),
     d.locked ? "" : el("div", { class: "field" }, el("span", { text: "Jobs" }), ...(jobs.length ? jobs.map((j) => el("div", { class: "ends" }, el("span", { text: `${j.state.job.title}: ${jobState(j)}` }), button("Open", () => (shut(), face.room(j))))) : [el("small", { text: "No jobs here yet." })]))
   ), [drop, d.locked ? "" : button("New job here", () => (shut(), setDept(g, id, { rules: v.rules }), openJob(g, { title: "", kind: d.kind, dept: id, save: "", brief: "" }, null, true))), button("Save", () => (shut(), setDept(g, id, { rules: v.rules })), "main")].filter(Boolean));
@@ -218,13 +218,21 @@ export function openJob(g, from, needId, blank) {
     browse.replaceChildren(...(rel ? [button(`Save here: ${back(rel)}`, () => ((v.save = inside(rel)), look(rel))), button(up ? `Go up to ${back(up)}` : "Go up", () => look(up), "quiet")] : []), ...list.map((n) => button(n, () => look(rel ? `${rel}/${n}` : n), "quiet")));
   };
   look(v.save);
+  const folder = el("div", { class: "field" }, el("span", { text: "Save finished files in" }), where, browse);
+  const limit = el("small");
+  const kind = () => {
+    folder.hidden = v.kind === "script";
+    limit.textContent = v.kind === "script" ? "You read the change before anything happens in Studio." : "Codex can only write in the job's own folder.";
+    brief.placeholder = v.kind === "script" ? "What should happen in the game, and which scripts it's in if you know that." : "What to make, the file names, the rules, and which notes and pictures to look at.";
+  };
+  kind();
   const go = button("Start job", () => {
     if (needId) settle(g, needId);
     $("gameBox").close();
     startJob(g, { title: v.title.trim(), kind: v.kind, dept: v.dept, save: v.save, brief: v.brief.trim(), names: v.names }).then(face.room);
   }, "main");
   check();
-  dialog("gameBox", from && !blank ? "Check the job" : "New job", el("div", { class: "mid" }, el("label", { class: "field" }, el("span", { text: "Name" }), title), el("div", { class: "field" }, el("span", { text: "Team" }), seg("Team", depts.map((d) => [d.id, d.name]), v.dept, (id) => Object.assign(v, { dept: id, kind: depts.find((d) => d.id === id).kind }))), el("label", { class: "field" }, el("span", { text: "What to do" }), brief), el("div", { class: "field" }, el("span", { text: "Save finished files in" }), where, browse)), [el("small", { text: "Codex can only write in the job's own folder." }), button("Cancel", () => $("gameBox").close()), go]);
+  dialog("gameBox", from && !blank ? "Check the job" : "New job", el("div", { class: "mid" }, el("label", { class: "field" }, el("span", { text: "Name" }), title), el("div", { class: "field" }, el("span", { text: "Team" }), seg("Team", depts.map((d) => [d.id, d.name]), v.dept, (id) => (Object.assign(v, { dept: id, kind: depts.find((d) => d.id === id).kind }), kind()))), el("label", { class: "field" }, el("span", { text: "What to do" }), brief), folder), [limit, button("Cancel", () => $("gameBox").close()), go]);
 }
 
 export function openGame(g, then = face.game) {

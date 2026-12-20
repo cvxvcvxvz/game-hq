@@ -354,6 +354,25 @@ input[type=range].sat::-webkit-slider-runnable-track{background:linear-gradient(
 #clips .clipb{min-height:56px;border-radius:14px;padding:0 14px;display:flex;align-items:center;gap:14px;font-size:21px;font-weight:550}
 #clips .clipb span{flex:1}
 #clips .angles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#clips .list{display:grid;gap:6px;max-height:304px;overflow:auto}
+#clips .ends{padding:10px 6px 0;font-size:20px;font-variant-numeric:tabular-nums}
+#clips #time{width:100%}
+#clips .playing{display:grid;grid-template-columns:46px minmax(0,1fr) 46px;gap:8px;margin-bottom:4px}
+#clips .seg{display:grid;grid-template-columns:1fr 1fr 1.15fr}
+#clips .seg .btn{padding:6px 8px}
+:is(#clips,#parts) .setrow{min-height:60px;padding:4px 6px;gap:14px;border:0}
+:is(#clips,#parts) .setrow .words b{font-size:21px}
+#parts{position:absolute;right:44px;top:150px;width:310px;border-radius:20px;padding:14px 20px}
+#parts summary{display:flex;align-items:center;justify-content:space-between;cursor:pointer;list-style:none;padding:4px 6px;border-radius:10px}
+#parts h3{font-size:22px}
+#parts summary .ic{transition:transform .2s}
+#parts[open] summary .ic{transform:rotate(180deg)}
+#parts .inside{display:grid;gap:6px;padding-top:10px}
+#parts .ends{padding:8px 6px 2px}
+#parts .inside>small{padding:6px}
+#parts .list{display:grid;gap:4px;max-height:calc(var(--h) - 582px);overflow:auto}
+#parts .partb{min-height:44px;border-radius:12px;padding:0 14px;display:flex;align-items:center;gap:14px;font-size:20px;font-weight:550}
+#parts .partb span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .drawing{display:grid;gap:12px;justify-items:center}
 #look .drawing{position:absolute;inset:140px 44px 150px;grid-template-rows:minmax(0,1fr) auto}
 .drawing canvas{max-width:100%;max-height:100%;border-radius:6px;cursor:crosshair;touch-action:none;display:block}
@@ -664,6 +683,10 @@ html:has(#look>img) #show img{view-transition-name:none}
 .small #full .foot{flex-wrap:wrap;bottom:16px}
 .small #full .foot textarea{width:420px}
 .small #clips{left:20px;width:230px}
+.small #parts{right:20px;width:250px;padding:10px 14px}
+.small #parts .list{max-height:calc(var(--h) - 500px)}
+.small #clips :is(.playing,.seg) .btn{padding:6px 4px;gap:4px;font-size:16px}
+.small :is(#clips,#parts) .setrow .words b{font-size:18px}
 .small #menu .groups{columns:1}
 
 .card.job{display:flex;align-items:center;gap:20px}
@@ -680,3 +703,52 @@ html:has(#look>img) #show img{view-transition-name:none}
 .small #home>#tiles{position:absolute;grid-area:1/1/-1/-1;left:20px;right:20px;top:auto;bottom:80px;width:auto;max-height:64%;padding:18px 20px;z-index:12}
 .small #dock .chattab small{font-stretch:76%;font-size:15px}
 #screen:focus-visible{outline:none}
+.diff{font:19px/1.55 ui-monospace,Consolas,monospace;display:grid;grid-template-columns:max-content max-content minmax(0,1fr);align-content:start;overflow:auto;tab-size:4;padding:12px 0}
+.diff>div{display:contents}
+.diff i{font-style:normal;color:#a5a1b8;text-align:right;padding:0 12px 0 20px;user-select:none}
+.diff b{font-weight:700;width:34px;text-align:center;user-select:none}
+.diff code{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;padding-right:20px;min-height:1.55em}
+.diff .old>*{background:rgba(255,110,120,.15)}
+.diff .old :is(b,code){color:#ffb3b8}
+.diff .new>*{background:rgba(95,224,138,.15)}
+.diff .new :is(b,code){color:#a9f2c1}
+.diff .gap{grid-column:1/-1;padding:4px 20px;color:#a5a1b8;background:rgba(255,255,255,.04);font:17px Saira,sans-serif;outline-offset:-3px}
+.diff .gap:hover{background:rgba(255,255,255,.1);color:var(--ink)}
+.scriptcard{width:100%;height:100%;background:#0a0a11;display:grid;grid-template-columns:330px minmax(0,1fr);font-size:18px;line-height:1.3}
+.scriptcard .about{padding:18px 20px;display:grid;gap:9px;align-content:start;border-right:1px solid rgba(255,255,255,.1);overflow:hidden}
+.scriptcard>.soft{padding:18px 20px}
+.scriptcard .diff{font-size:15px;line-height:1.5;overflow:hidden;pointer-events:none}
+.scriptcard .diff i{padding:0 8px 0 12px}
+.scriptcard .diff b{width:24px}
+.scriptcard .diff .gap{font-size:15px;padding:3px 12px}
+.risk{color:#ffcf8a;font-size:17px;font-weight:600}
+#what{position:absolute;left:44px;top:150px;bottom:52px;width:416px;border-radius:20px;padding:22px;display:grid;gap:14px;align-content:start;overflow:auto}
+#what h3{font-size:22px}
+#what p{font-size:20px}
+.risky,.told{border-radius:14px;padding:14px 16px;display:grid;gap:6px;justify-items:start;overflow-wrap:anywhere}
+.risky{background:rgba(255,190,90,.12);box-shadow:inset 0 0 0 1px rgba(255,190,90,.5)}
+.risky b{color:#ffcf8a}
+.told{background:color-mix(in srgb,var(--n) 14%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--n) 50%,transparent)}
+#what .clipb{min-height:62px;border-radius:14px;padding:8px 14px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 12px;font-size:21px;font-weight:550;width:100%}
+#what .clipb span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#what .clipb small{grid-column:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#what .clipb .n{grid-row:1/3;grid-column:2;font-size:18px;display:flex;gap:7px}
+#what .n em{font-style:normal;color:#8ff0b0}
+#what .n s{text-decoration:none;color:#ffb3b8}
+#change{position:absolute;left:484px;right:44px;top:150px;bottom:52px;border-radius:20px;display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden;outline:none}
+#change header{display:flex;align-items:center;gap:14px;padding:18px 22px;border-bottom:1px solid rgba(255,255,255,.1)}
+#change header h3{font-size:24px;flex:1;overflow-wrap:anywhere}
+#change>p{padding:22px}
+#change .key{display:flex;gap:18px;font-size:18px;white-space:nowrap}
+#change .key span::before{content:"";display:inline-block;width:14px;height:14px;border-radius:4px;margin-right:8px}
+#change .key .old::before{background:rgba(255,110,120,.6)}
+#change .key .new::before{background:rgba(95,224,138,.6)}
+#change footer{padding:16px 22px;border-top:1px solid rgba(255,255,255,.1);color:#cfccdd}
+#change~.foot{z-index:2}
+#studioHelp ol{margin:0;padding-left:1.3em;display:grid;gap:4px}
+#free #studioHelp{text-align:left;max-width:560px}
+.small .scriptcard{position:absolute;inset:0;grid-template-columns:220px minmax(0,1fr);font-size:16px}
+.small #what{left:20px;width:260px;padding:16px;bottom:20px;top:170px}
+.small #change{left:292px;right:20px;bottom:20px;top:170px}
+.small .diff{font-size:16px}
+.small #change header{flex-wrap:wrap;padding:12px 16px}

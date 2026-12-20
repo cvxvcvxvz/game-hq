@@ -1,4 +1,4 @@
-import { hq, hooks, nameFrom, setYou, NAMES, AGENTS, CHECKS, VERSION, paints, deptOf, deptsOf, settle, startJob, startPlan, endPlan, dropPlan, dropJob, lockedStep, auto, setAuto, isClosed, deliver, currentPick, modelName, work, swap, send, meterOf, notesOf, readText, runChecks, stopOne, refind, findBlender, findStudio, findSkills, updateClaude, signIn, whySignIn, signingIn, checkSignIn, saveSettings, short, hide, back } from "./engine.js";
+import { hq, hooks, askUsage, nameFrom, setYou, NAMES, AGENTS, CHECKS, VERSION, paints, codes, deptOf, deptsOf, settle, startJob, startPlan, endPlan, dropPlan, dropJob, lockedStep, auto, setAuto, isClosed, deliver, currentPick, modelName, work, swap, send, meterOf, notesOf, readText, runChecks, stopOne, refind, findBlender, findStudio, findSkills, updateClaude, signIn, whySignIn, signingIn, checkSignIn, saveSettings, short, hide, back } from "./engine.js";
 import { el, rich } from "./text.js";
 import { ico } from "./icons.js";
 import { look, setLook, pcStill, NEON, NORMAL } from "./look.js";
@@ -26,7 +26,7 @@ export function guide() {
   return el("nav", { id: "guide", class: "side", "aria-label": "Menu" }, el("div", { class: "ends" }, el("h2", { text: "Your games" }), button("Add a game", () => openGame(null), "main", "plus"), shut()), el("div", { id: "games" }, ...hq.games.map(tile)), el("div", { id: "links" }, ...links.map(([name, icon, go]) => el("button", { type: "button", class: "line", onclick: go }, ico(icon, 28), name))));
 }
 
-const windowName = (x) => (x.mins === 10080 ? "Weekly limit" : x.mins === 300 ? "5 hour limit" : x.mins ? `${Math.round(x.mins / 60)} hour limit` : "Plan limit");
+const windowName = (x) => (x.only ? `Weekly limit for ${x.only}` : x.mins === 10080 ? "Weekly limit" : x.mins === 300 ? "5 hour limit" : x.mins ? `${Math.round(x.mins / 60)} hour limit` : "Plan limit");
 const backAt = (at) => (dayOf(at) === "Today" ? clock(at) : `${new Date(at).toLocaleDateString([], { weekday: "long" })} at ${clock(at)}`);
 const fresh = (g, who) => work(g, "swap", () => swap(g, who));
 export function crew(g) {
@@ -38,7 +38,7 @@ export function crew(g) {
     const limit = rooms(g).map((x) => x.state.agents[who]).find((x) => x.limit && x.back > Date.now());
     return el("section", { class: "card is-" + who },
       el("div", { class: "ends" }, el("h3", { text: NAMES[who] }), el("small", { text: g.live && g.live.who === who ? "Working now" : `Chat ${a.part}` })),
-      ...list.map((x) => el("div", {}, el("div", { class: "ends" }, el("span", { text: windowName(x) }), el("span", { text: `${x.used}% used` })), meter(x.used / 100, `${NAMES[who]}, ${x.used}% of the ${windowName(x).toLowerCase()} used`, `var(--${who})`), el("small", { text: `Resets ${dayOf(x.back) === "Today" ? "at " : ""}${backAt(x.back)}` }))),
+      ...list.map((x) => el("div", {}, el("div", { class: "ends" }, el("span", { text: windowName(x) }), el("span", { text: `${x.used}% used` })), meter(x.used / 100, `${NAMES[who]}, ${x.used}% of the ${windowName(x).toLowerCase()} used`, `var(--${who})`), x.back ? el("small", { text: `Resets ${dayOf(x.back) === "Today" ? "at " : ""}${backAt(x.back)}` }) : "")),
       limit ? el("small", { text: `The plan limit is used up. It's back ${dayOf(limit.back) === "Today" ? "at " : ""}${backAt(limit.back)}.` }) : list.length ? "" : el("small", { text: who === "claude" ? "Claude doesn't tell the app how much is used yet. Its own app shows it." : "Shows up after Codex works the next time." }),
       el("div", {}, el("div", { class: "ends" }, el("span", { text: g.job ? "This job's chat" : "Head developer chat" }), el("span", { text: a.size ? `${(full * 100).toFixed(full < 0.1 ? 1 : 0)}% full` : "Nothing in it yet" })), meter(full, `${NAMES[who]}'s chat is ${Math.round(full * 100)}% full`), el("small", { text: a.size ? `${short(a.used)} of ${short(a.size)}${a.compacted ? ", shortened itself" : ""}` : "" })),
       el("div", { class: "ends" }, el("span", { text: "Model" }), el("span", { text: cap(modelName(g, who)) + (pick.effort ? `, ${pick.effort} effort` : "") })),
@@ -51,6 +51,7 @@ export function crew(g) {
 }
 const rooms = (g) => [g, ...(g.job ? [g.job.parent] : []), ...hq.games.flatMap((x) => [x, ...x.jobs])];
 export function usage() {
+  AGENTS.forEach(askUsage);
   return el("section", { class: "float", role: "dialog", "aria-label": "Usage" }, el("div", { class: "ends" }, el("h2", { text: "Usage" }), shut()), ...crew(app.game), el("small", { text: "Jobs wait when a limit runs out and start again by themselves when it resets." }));
 }
 
@@ -68,7 +69,7 @@ function fresher() {
 }
 export function answer(g, n, text) {
   settle(g, n.id);
-  if (n.kind === "stuck" && paints(g)) return resume(g);
+  if (n.kind === "stuck" && (paints(g) || codes(g))) return resume(g);
   send(g, `About "${n.text}": ${text}`, g.job ? n.who : "head");
 }
 function need(n) {
@@ -83,7 +84,7 @@ function need(n) {
       startJob(g, j).then(face.room);
     }, "main"), button("Read or change it", () => openJob(g, j, n.id))));
   }
-  if (n.kind === "plan") return card(n.plan.goal ? el("small", { text: n.plan.goal }) : "", (n.plan.left || []).length ? el("small", { text: `Left out: ${n.plan.left.join(", ")}.` }) : "", el("ol", { class: "track" }, ...n.plan.steps.map((x) => el("li", {}, el("div", {}, el("b", { text: (deptOf(g, x.dept) || { name: "Team" }).name }), el("span", { text: x.title }), el("small", { text: lockedStep(g, n.plan, x) ? "Needs Studio changes, not possible yet" : x.look ? "You approve this one" : "Checked by Claude" }))))), el("div", { class: "choices" }, button("Start plan", () => {
+  if (n.kind === "plan") return card(n.plan.goal ? el("small", { text: n.plan.goal }) : "", (n.plan.left || []).length ? el("small", { text: `Left out: ${n.plan.left.join(", ")}.` }) : "", el("ol", { class: "track" }, ...n.plan.steps.map((x) => el("li", {}, el("div", {}, el("b", { text: (deptOf(g, x.dept) || { name: "Team" }).name }), el("span", { text: x.title }), el("small", { text: lockedStep(g, n.plan, x) ? "Its team is closed" : x.kind === "script" ? "You read it and put it in" : x.look ? "You approve this one" : "Checked by Claude" }))))), el("div", { class: "choices" }, button("Start plan", () => {
     settle(g, n.id);
     startPlan(g, n.plan);
     face.show("jobs", "plans");
@@ -133,11 +134,11 @@ export function jobs() {
     plans: () => (plans.length ? plans.map((p) => planCard(g, p)) : [el("p", { class: "soft", text: "No plans yet. Tell the head developer something big, and Claude and Codex split it into steps for the teams. You approve the looks." })]),
     teams: () => [el("div", { class: "teams" }, ...deptsOf(g).map((d) => {
       const t = teamState(g, d.id);
-      return el("button", { type: "button", class: "alt team" + (d.locked ? " closed" : ""), "data-team": d.id, onclick: () => openDept(g, d.id) }, el("b", { text: d.name }), el("span", { text: d.does }), el("small", { text: d.locked ? "Opens when the app can change Studio safely" : jobsOf(g, d.id).length ? [t.text, t.count].filter(Boolean).join(", ") : "No jobs yet" }));
+      return el("button", { type: "button", class: "alt team" + (d.locked ? " closed" : ""), "data-team": d.id, onclick: () => openDept(g, d.id) }, el("b", { text: d.name }), el("span", { text: d.does }), el("small", { text: d.locked ? "Closed for now" : jobsOf(g, d.id).length ? [t.text, t.count].filter(Boolean).join(", ") : "No jobs yet" }));
     }), el("button", { type: "button", class: "alt team add", onclick: () => openNewDept(g) }, el("b", { text: "Add a team" }), el("span", { text: "Like Map, Sound or Marketing" })))],
     goal: () => [
       el("section", { class: "card" }, el("div", { class: "ends" }, el("div", {}, el("h3", { text: "Goal" }), el("p", { class: g.state.goal ? "" : "soft", text: g.state.goal || "None yet. Tell the head developer something big, like all pet sheets zone by zone." })), el("div", { class: "choices" }, button(g.state.goal ? "Change" : "Set a goal", () => openGoal(g))))),
-      el("section", { class: "card auto" }, el("div", { class: "ends" }, el("div", {}, el("h3", { text: "Autopilot" }), el("small", { text: a.on ? "The head developer starts the next work by itself. Pictures come straight to you, Claude checks the rest first." : "Off. You start every plan and job yourself." })), button(a.on ? "Turn off" : "Turn on", () => setAuto(g, { on: !a.on }), a.on ? "" : "main")), a.on ? tick("Wait for my OK before building on a new look", "For example, no model from a sheet you haven't approved. Other work goes on.", a.ask, (v) => setAuto(g, { ask: v })) : "")
+      el("section", { class: "card auto" }, el("div", { class: "ends" }, el("div", {}, el("h3", { text: "Autopilot" }), el("small", { text: a.on ? "The head developer starts the next work by itself. Pictures come straight to you, Claude checks the rest first. Only you can put scripts in Studio." : "Off. You start every plan and job yourself." })), button(a.on ? "Turn off" : "Turn on", () => setAuto(g, { on: !a.on }), a.on ? "" : "main")), a.on ? tick("Wait for my OK before building on a new look", "For example, no model from a sheet you haven't approved. Other work goes on.", a.ask, (v) => setAuto(g, { ask: v })) : "")
     ]
   };
   return sheet("Jobs", [["jobs", "Jobs", "jobs", live.filter((j) => j.busy).length], ["plans", "Plans", "note", plans.filter((p) => p.status === "running").length], ["teams", "Teams", "grid"], ["goal", "Goal and autopilot", "spark"]], now, (body[now] || body.jobs)());
@@ -145,7 +146,7 @@ export function jobs() {
 
 export function allWork() {
   const good = approved(app.game);
-  const piece = (x) => el("div", { class: "piece", "data-name": nameOf(x) }, el("button", { type: "button", class: "tile", title: x.as || x.room.state.job.title, onclick: () => face.big(x, "done") }, x.f ? thumbPic(x.room, x.f) : el("span", { class: "pic solid", text: "Files" }), el("span", { class: "under" }, el("span", { text: nameOf(x) }))));
+  const piece = (x) => el("div", { class: "piece", "data-name": nameOf(x) }, el("button", { type: "button", class: "tile", title: x.as || x.room.state.job.title, onclick: () => face.big(x, "done") }, x.f ? thumbPic(x.room, x.f) : el("span", { class: "pic solid", text: x.change ? "Code" : "Files" }), el("span", { class: "under" }, el("span", { text: nameOf(x) }))));
   return el("section", { class: "sheetbox", role: "dialog", "aria-label": "Finished work" }, el("div", { class: "main" }, el("div", { class: "ends" }, el("h3", { text: "Finished work" }), shut()), el("div", { class: "mid" }, good.length ? el("div", { class: "worklist" }, ...good.map(piece)) : el("p", { class: "soft", text: "Nothing yet. What you approve shows up here." }))));
 }
 
@@ -223,7 +224,7 @@ export function files(g, { j, main, raw, refs }) {
 }
 
 const row = (name, help, ...control) => el("div", { class: "setrow" }, el("div", { class: "words" }, el("b", { text: name }), help ? el("small", { text: help }) : ""), ...control);
-const flip = (name, help, on, set) => {
+export const flip = (name, help, on, set) => {
   const b = el("button", { type: "button", class: "flip", role: "switch", "aria-checked": String(on), "aria-label": name, onclick: () => {
     on = !on;
     b.setAttribute("aria-checked", String(on));
@@ -397,7 +398,7 @@ function programs() {
   const box = el("div");
   const link = (key, name) => {
     const l = hq.links[key];
-    return !l ? "No connection found." : l.live === true ? "Working" : l.live === false ? `Connected, but ${name} isn't answering. Is it open?` : `Connected through ${l.from}.`;
+    return !l ? (key === "Roblox_Studio" ? "No connection found. Open your game in Studio, then Assistant, the three dots, Manage MCP Servers, and turn on \"Enable Studio as MCP server\"." : "No connection found.") : l.live === true ? "Working" : l.live === false ? `Connected, but ${name} isn't answering. Is it open?` : `Connected through ${l.from}.`;
   };
   const draw = (note = "", locked = false) => {
     const test = button("Test both", () => {

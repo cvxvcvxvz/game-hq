@@ -1,4 +1,4 @@
-import { hq, nameFrom, setYou, hooks, NAMES, AGENTS, boot, ready, send, stopAll, stopOne, work, swap, keepPicture, keepVideo, rooms, approve, deptOf, auto, waitingLooks, paints, progress, refreshFiles, isClosed, meterOf, saveSettings, hide, back } from "./engine.js";
+import { hq, nameFrom, setYou, hooks, NAMES, AGENTS, boot, ready, send, stopAll, stopOne, work, swap, keepPicture, keepVideo, rooms, approve, deptOf, auto, waitingLooks, paints, codes, progress, refreshFiles, isClosed, meterOf, saveSettings, findStudio, hide, back } from "./engine.js";
 import { el, rich, copyButton } from "./text.js";
 import { ico } from "./icons.js";
 import { picture, preview } from "./pictures.js";
@@ -9,9 +9,10 @@ import { room as makeRoom, fitRoom, appIcon } from "./room.js";
 import { startSound, findSounds, chime, beep, soundNow } from "./sound.js";
 import { update, startUpdates, notNow } from "./update.js";
 import { app, face, clock, dayOf, cap, needsOf, is3d, seen, jobState, deptOfJob, jobsOf, savedCount, resume, looksOf, open, waiting, nameOf, bellCount, current, reset, go, judge, unjudge, canUndo, saveChange, approveAll, teamState, teams, homeOf } from "./state.js";
-import { $, button, square, act, meter, thumb, thumbPic, cover, dialog, viewer, closeStage, put3d, wholePic } from "./parts.js";
+import { $, button, square, act, meter, thumb, thumbPic, cover, dialog, seg, viewer, closeStage, put3d, wholePic } from "./parts.js";
 import { openCount, openJob, openGame, openWiki, openFiles, openBrief, openNewDept, openDept, openUpdate, afterUpdate } from "./boxes.js";
 import * as pages from "./pages.js";
+import { studioHelp, pickWindow, cardOf, isText, putIn, takeOut, tryOut, leave, lookAgain } from "./studio.js";
 import { setStage, swapShow, rouse, resting } from "./stage.js";
 
 const SHOWN = 120;
@@ -112,7 +113,95 @@ function startDraw(x) {
   if (!app.full) app.full = true;
   face.work();
 }
-const choicesFor = (x) => (x.mark ? [el("span", { class: "okay" }, ico(x.mark.ok ? "check" : "pen", 27), x.mark.ok ? "You approved this" : "You want this changed"), canUndo(x) ? button("Undo", () => unjudge(x), "quiet") : ""] : [x.f ? act("pen", "Change something (C)", () => ((app.mode = "change"), face.work()), "", "Change something") : "", act("check", "Looks good (Enter)", () => judge(x, { ok: true }), "main", "Looks good")]);
+const choicesFor = (x) => (x.change ? scriptChoices(x) : x.mark ? [el("span", { class: "okay" }, ico(x.mark.ok ? "check" : "pen", 27), x.mark.ok ? "You approved this" : "You want this changed"), canUndo(x) ? button("Undo", () => unjudge(x), "quiet") : ""] : [x.f ? act("pen", "Change something (C)", () => ((app.mode = "change"), face.work()), "", "Change something") : "", act("check", "Looks good (Enter)", () => judge(x, { ok: true }), "main", "Looks good")]);
+function scriptChoices(x) {
+  const { room, change: c } = x;
+  if (room.working) return [el("span", { class: "okay", role: "status" }, el("span", { class: "bars" }, el("i"), el("i"), el("i")), room.working)];
+  const inside = (room.state.job.scripts || []).some((s) => s.now);
+  const undo = inside ? button("Undo", () => takeOut(room), x.mark || c.state === "ready" ? "quiet" : "") : "";
+  if (undo) undo.title = "Takes out everything this job put in Studio, and puts the old lines back";
+  if (x.mark) return [el("span", { class: "okay" }, ico("check", 27), c.state === "in" ? "You put this in" : "You left this out"), undo];
+  const change = act("pen", "Change something (C)", () => ((app.mode = "change"), face.work()), "", "Change something");
+  if (c.state === "in") return [undo, button("Test it", () => tryOut(room), "", "play"), change, act("check", "Looks good", () => judge(x, { ok: true }), "main", "Looks good")];
+  const go = act("check", "Put it in Studio", () => putIn(room), "main", "Put it in");
+  go.disabled = !cardOf(room) || cardOf(room).lost;
+  return [undo, button("Leave it", () => leave(room), "quiet"), change, go];
+}
+const bare = (t) => t.replace(/\r$/, "").replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, (c) => `[U+${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")}]`);
+function diffOf(rows, most = Infinity) {
+  const box = el("div", { class: "diff" });
+  const line = ([kind, n, text]) => el("div", { class: { was: "old", now: "new" }[kind] || "" }, el("i", { text: n }), el("b", { text: { was: "-", now: "+" }[kind] || "", "aria-label": { was: "Old line", now: "New line" }[kind] || null }), el("code", { text: bare(text) }));
+  const near = rows.map(() => false);
+  rows.forEach((r, i) => r[0] && near.fill(true, Math.max(0, i - 3), i + 4));
+  let shown = 0;
+  for (let i = 0; i < rows.length && shown < most; ) {
+    let end = i;
+    while (end < rows.length && !near[end]) end += 1;
+    if (end - i > 1) {
+      const hidden = rows.slice(i, end);
+      const note = `${hidden.length} lines that stay the same`;
+      const gap = most === Infinity ? el("button", { type: "button", class: "gap", title: "Show them", text: note, onclick: () => gap.replaceWith(...hidden.map(line)) }) : el("span", { class: "gap", text: note });
+      box.append(gap);
+      i = end;
+      shown += 1;
+      continue;
+    }
+    box.append(line(rows[i]));
+    shown += 1;
+    i += 1;
+  }
+  return box;
+}
+const placeOf = (x) => (x.made ? `New ${x.class} in ${x.place}` : x.place);
+function changeFacts(card) {
+  const made = card.items.filter((x) => x.made).length;
+  const rest = card.items.length - made;
+  return [rest ? `${rest} ${rest === 1 ? "script changes" : "scripts change"}` : "", made ? `${made} ${made === 1 ? "is" : "are"} new` : ""].filter(Boolean).join(", ");
+}
+const wordsOf = (c) => (c.state === "in" ? (c.done || []).join(" ") || c.what : c.what);
+function scriptCard(x) {
+  const card = cardOf(x.room);
+  const c = x.change;
+  if (!card) return el("p", { class: "soft", text: "Getting the lines" });
+  const first = card.items.find((y) => y.rows.length);
+  return el("span", { class: "scriptcard" }, el("span", { class: "about" }, el("b", { text: wordsOf(c) }), el("span", { class: "soft", text: card.items.length ? `${changeFacts(card)}. ${c.state === "in" ? "In" : "Goes into"} ${c.window.name} in Studio` : "" }), ...card.risks.map((k) => el("span", { class: "risk", text: k.title }))), first ? diffOf(first.rows, 14) : el("span", { class: "soft", text: card.items.map((y) => `${y.name}: ${placeOf(y)}`).join(". ") }));
+}
+let script = 0;
+function drawChange(x, items, at) {
+  const box = $("full");
+  const { room, change: c } = x;
+  const card = cardOf(room);
+  if (!card && $("change") && box.of === x.key) return;
+  box.of = x.key;
+  if (same(box, [x.key, c, x.mark, app.mode, app.reel, room.working, card && card.sign, script, items.length, at])) return;
+  closeStage();
+  const old = $("change") && $("change").of === `${x.key}${script}` ? $("change").querySelector(".diff") : null;
+  const scroll = old ? old.scrollTop : 0;
+  const changing = app.mode === "change";
+  const list = card ? card.items : [];
+  const now = list.find((y) => y.id === script) || list[0];
+  const step = (n) => () => ((script = 0), go(n));
+  const head = el("div", { class: "head" }, act("left", "Back (Esc)", () => face.small(), "", "Back"), el("div", { class: "words" }, el("h2", { text: nameOf(x) }), el("span", { id: "about", text: `${items.length > 1 ? `${at + 1} of ${items.length}. ` : ""}${c.state === "in" ? "In" : c.state === "left" ? "Was for" : "Goes into"} the Studio window ${c.window.name}` })), ...(items.length > 1 ? [act("left", "Previous", step(-1)), act("right", "Next", step(1))] : []), ...(changing ? [] : scriptChoices(x)));
+  const seen = (c.look || {}).off ? `Claude wrote it. Codex ${c.look.off}, so it got no second look.` : (c.look || {}).fine ? "Claude wrote it. Codex looked it over." : "Claude wrote it. Codex found something, and Claude went through it.";
+  const what = el("aside", { id: "what", class: "glass" },
+    c.note ? el("div", { class: "told", role: "status" }, el("span", { text: c.note }), c.again ? button("Let Claude look again", () => (face.small(), lookAgain(room)), "main") : "", ...(c.studio || []).map((w) => button(w.name, () => (pickWindow(room, w), delete c.note, delete c.studio, face.work())))) : "",
+    c.tested ? el("div", { class: c.tested.errors ? "risky" : "told" }, el("b", { text: c.tested.errors ? `The test brought ${c.tested.errors === 1 ? "1 error" : `${c.tested.errors} errors`}` : "Tested, no new errors" }), ...(c.tested.list || []).map((t) => el("small", { text: t.slice(0, 240) }))) : "",
+    el("h3", { text: c.state === "in" ? "What changed" : "What changes" }),
+    el("p", { text: wordsOf(c) }),
+    ...(card ? card.risks : []).map((k) => el("div", { class: "risky" }, el("b", { text: k.title }), el("small", { text: `${k.text} It's in ${k.names.join(", ")}.` }))),
+    list.length ? el("h3", { text: "Scripts" }) : "",
+    ...list.map((y) => el("button", { type: "button", class: "line clipb" + (y === now ? " on" : ""), title: y.path, "aria-pressed": String(y === now), onclick: () => ((script = y.id), face.work()) }, el("span", { text: y.name }), el("small", { text: placeOf(y) }), el("span", { class: "n" }, y.plus ? el("em", { text: `+${y.plus}` }) : "", y.minus ? el("s", { text: `-${y.minus}` }) : ""))),
+    el("small", { text: seen }));
+  const body = !card ? el("p", { class: "soft", text: "Getting the lines" }) : card.lost ? el("p", { class: "soft", text: "The lines of this change are gone from this PC, so it can't be put in. Ask for it again in the chat." }) : !now ? el("p", { class: "soft", text: "Nothing to show here." }) : isText(now) ? diffOf(now.rows) : el("p", { class: "soft", text: `${placeOf(now)}. It has no lines in it.` });
+  const view = el("section", { id: "change", class: "glass", tabindex: "-1" },
+    el("header", {}, el("h3", { text: now ? now.path : "Scripts" }), el("div", { class: "key" }, now && now.minus ? el("span", { class: "old", text: "Old lines" }) : "", now && now.plus ? el("span", { class: "new", text: "New lines" }) : "")),
+    body,
+    el("footer", { text: c.state === "in" ? "It's in Studio now. Look at it, then save with Ctrl+S. Players get it when you publish." : c.state === "left" ? "You left this out. It isn't in the game." : "Nothing is changed yet. After Put it in you look at it in Studio and save it yourself with Ctrl+S." }));
+  view.of = `${x.key}${now ? now.id : 0}`;
+  box.replaceChildren(what, view, head, changing ? el("div", { class: "glass foot" }, ...changeRow(x, "full")) : "");
+  if (scroll && view.querySelector(".diff")) view.querySelector(".diff").scrollTop = scroll;
+  if (!changing && (!document.activeElement || document.activeElement === document.body)) view.focus();
+}
 const shrink = () => square("minus", "Minimize the big screen (M)", () => face.mini(true), 24);
 function drawScreen() {
   const mini = Boolean(hq.settings.mini);
@@ -129,9 +218,10 @@ function drawScreen() {
   const { items, at, item: x } = current();
   const box = $("screen");
   const left = x && x.room.state.job.items ? x.room.state.job.items.filter((y) => y.state === "wait").length : 0;
-  const sign = [g.id, items.length, at, app.key, app.mode, x && [x.mark, x.f && x.f.at, canUndo(x)], left, x ? "" : [isNew(g), g.notes, g.name, g.jobs.map((j) => [j.busy, j.state.job.done])]];
-  if (same(box, sign)) return;
-  const key = x && x.f ? x.key + x.f.at : "";
+  const card = x && x.change ? cardOf(x.room) : null;
+  const sign = [g.id, items.length, at, app.key, app.mode, x && [x.mark, x.f && x.f.at, canUndo(x), x.change, x.room.working, card && card.sign], left, x ? "" : [isNew(g), g.notes, g.name, g.jobs.map((j) => [j.busy, j.state.job.done])]];
+  if ((x && x.change && !card && box.childElementCount) || same(box, sign)) return;
+  const key = x && x.f ? x.key + x.f.at : x && x.change ? `${x.key}${card ? card.sign : ""}` : "";
   const keep = $("show") && $("show").key === key && key ? $("show") : null;
   if (!keep) closeStage();
   if (!x) {
@@ -143,7 +233,10 @@ function drawScreen() {
   if (!show) {
     show = el("div", { id: "show", class: x.f && is3d(x.f) ? "deep" : "" });
     show.key = key;
-    if (!x.f) show.append(el("p", { class: "soft", text: "This job made no pictures or models. Open it to see its files." }));
+    if (x.change) {
+      show = el("button", { id: "show", type: "button", "aria-label": `Read the change "${nameOf(x)}"`, title: "Read the change", onclick: () => face.big(current().item, "wait") }, scriptCard(x));
+      show.key = key;
+    } else if (!x.f) show.append(el("p", { class: "soft", text: "This job made no pictures or models. Open it to see its files." }));
     else if (is3d(x.f)) {
       show.title = "Press it to open it full screen, drag to turn it";
       let from = null;
@@ -158,8 +251,8 @@ function drawScreen() {
       if (after && after.f && !is3d(after.f)) picture(`${after.room.P.work}/${after.f.name}`, String(after.f.at || "")).catch(() => {});
     }
   }
-  const words = el("div", { class: "words" }, el("h1", { text: nameOf(x) }), el("p", { text: `${x.room.state.job.title}${left ? `, ${left} more being made` : x.mark && !x.mark.ok ? `. ${x.mark.note || "You drew on it"}` : ""}` }));
-  const bar = el("div", { id: "say" }, ...(app.mode === "change" ? changeRow(x) : [words, items.length > 1 ? el("div", { class: "pager alt" }, act("left", "Previous", () => go(-1)), el("button", { type: "button", id: "count", title: "See all of them", "aria-expanded": String(app.tray), onclick: () => face.tray(!app.tray) }, `${at + 1} of ${items.length}`), act("right", "Next", () => go(1))) : "", x.f ? (is3d(x.f) ? act("expand", "See it full screen, with its animations", () => face.big(x, "wait")) : "") : button("Open the job", () => face.room(x.room)), ...choicesFor(x), shrink()]));
+  const words = el("div", { class: "words" }, el("h1", { text: nameOf(x) }), el("p", { text: x.change ? x.room.working || x.change.note || (x.change.state === "in" ? "It's in Studio. Look at it, then save with Ctrl+S" : "Scripting. Nothing changes until you put it in") : `${x.room.state.job.title}${left ? `, ${left} more being made` : x.mark && !x.mark.ok ? `. ${x.mark.note || "You drew on it"}` : ""}` }));
+  const bar = el("div", { id: "say" }, ...(app.mode === "change" ? changeRow(x) : [words, items.length > 1 ? el("div", { class: "pager alt" }, act("left", "Previous", () => go(-1)), el("button", { type: "button", id: "count", title: "See all of them", "aria-expanded": String(app.tray), onclick: () => face.tray(!app.tray) }, `${at + 1} of ${items.length}`), act("right", "Next", () => go(1))) : "", ...(x.change ? [act("expand", "Read the change (Enter)", () => face.big(x, "wait"), "main", x.change.state === "in" ? "Open the change" : "Read the change")] : [x.f ? (is3d(x.f) ? act("expand", "See it full screen, with its animations", () => face.big(x, "wait")) : "") : button("Open the job", () => face.room(x.room)), ...choicesFor(x)]), shrink()]));
   const shadow = x.f && is3d(x.f) ? el("div", { id: "under3d" }) : "";
   if (!keep) {
     box.replaceChildren(show, el("div", { id: "scan" }), shadow, bar);
@@ -220,7 +313,7 @@ function drawTiles() {
   box.dataset.shut = "no";
   const at = box.scrollTop;
   const tile = (x, i) => {
-    const b = el("button", { type: "button", class: "tile" + (x.key === app.key ? " on" : "") + (x.mark ? (x.mark.ok ? " is-good" : " is-change") : ""), title: x.as || x.room.state.job.title, "aria-pressed": String(x.key === app.key), onclick: () => (reset(), (app.key = x.key), (app.tray = false), face.work(), $("screen").focus({ preventScroll: true })) }, x.f ? thumbPic(x.room, x.f) : el("span", { class: "pic solid", text: "Files" }), el("span", { class: "under" }, el("span", { text: nameOf(x) }), x.mark ? el("span", { text: x.mark.ok ? "Done" : "Change" }) : ""));
+    const b = el("button", { type: "button", class: "tile" + (x.key === app.key ? " on" : "") + (x.mark ? (x.mark.ok ? " is-good" : " is-change") : ""), title: x.as || x.room.state.job.title, "aria-pressed": String(x.key === app.key), onclick: () => (reset(), (app.key = x.key), (app.tray = false), face.work(), $("screen").focus({ preventScroll: true })) }, x.f ? thumbPic(x.room, x.f) : el("span", { class: "pic solid", text: x.change ? "Code" : "Files" }), el("span", { class: "under" }, el("span", { text: nameOf(x) }), x.mark ? el("span", { text: x.mark.ok ? "Done" : "Change" }) : ""));
     b.style.setProperty("--i", fresh ? Math.min(i, 14) : 0);
     return b;
   };
@@ -383,10 +476,11 @@ function drawFull() {
   }
   if (!app.full) return;
   const { items, at, item: x } = current();
-  if (!x || !x.f) {
+  if (!x || (!x.f && !x.change)) {
     app.full = false;
     return face.work();
   }
+  if (x.change) return drawChange(x, items, at);
   const key = x.key + x.f.at + (app.mode === "draw" ? "draw" : "");
   if (same(box, [key, app.mode, app.reel, x.mark, canUndo(x), items.length, at])) return;
   const old = $("look");
@@ -401,12 +495,13 @@ function drawFull() {
     view.key = key;
   }
   const side = deep && app.mode !== "draw" ? (keep && $("clips")) || el("div", { id: "clips", class: "glass" }) : "";
+  const more = side ? (keep && $("parts")) || el("details", { id: "parts", class: "glass", hidden: true }) : "";
   const changing = app.mode === "change" || app.mode === "draw";
   const head = el("div", { class: "head" }, act("left", "Back (Esc)", () => face.small(), "", "Back"), el("div", { class: "words" }, el("h2", { text: name }), el("span", { id: "about", text: `${at + 1} of ${items.length}. ${x.room.state.job.title}${x.mark && x.mark.note ? `. ${x.mark.note}` : ""}` })), ...(items.length > 1 ? [act("left", "Previous", () => go(-1)), act("right", "Next", () => go(1))] : []), ...(changing ? [] : choicesFor(x)));
   if (changing) foot.append(...changeRow(x, "full"));
   else if (!deep) foot.append(el("span", { class: "name", id: "fileInfo", text: x.as || x.f.name }), square("minus", "Zoom out", () => zoomTo(zoom.by / 1.3), 24), el("b", { class: "at", id: "zoomAt" }), square("plus", "Zoom in", () => zoomTo(zoom.by * 1.3), 24), button("Fit", zoomFit), button("Actual size", () => (Object.assign(zoom, { by: 1 / unit(), x: 0, y: 0 }), place())), x.mark ? "" : button("Draw on it", () => startDraw(x)));
   else foot.append(el("span", { class: "name", id: "fileInfo", text: x.as || x.f.name }), x.mark ? "" : button("Draw on it", () => startDraw(x)));
-  box.replaceChildren(view, side, head, foot);
+  box.replaceChildren(view, side, more, head, foot);
   const info = (text) => $("fileInfo") && ($("fileInfo").textContent = `${(x.as || x.f.name).split("/").pop()}, ${text}`);
   if (keep) {
     if (zoom.img && zoom.img.naturalWidth && !deep) {
@@ -431,6 +526,7 @@ function drawFull() {
     put3d(x.room, x.f, view).then((stage) => {
       if (!stage) return;
       drawClips(stage, side);
+      drawParts(stage, more);
       info(stage.facts);
     });
     return;
@@ -460,9 +556,67 @@ function drawFull() {
   };
   if (!document.activeElement || document.activeElement === document.body) view.focus();
 }
+const seconds = (n) => n.toFixed(2) + " s";
 function drawClips(stage, side) {
   const now = stage.now();
-  side.replaceChildren(el("h3", { text: "Animations" }), ...(stage.clips.length ? stage.clips.map((c) => el("button", { type: "button", class: "line clipb" + (c.name === now.clip ? " on" : ""), "aria-pressed": String(c.name === now.clip), onclick: () => (stage.play(c.name), drawClips(stage, side)) }, ico("play", 26), el("span", { text: c.name }), el("small", { text: c.long.toFixed(1) + " s" }))) : [el("small", { text: "This model has no animations in it." })]), now.clip ? button(now.playing ? "Pause" : "Play", () => (stage.pause(), drawClips(stage, side)), "", now.playing ? "pause" : "play") : "", el("h3", { text: "Angle" }), el("div", { class: "angles" }, ...stage.angles.map((a) => button(a, () => stage.turn(a)))));
+  const at = el("span");
+  const play = button("Play", () => (stage.pause(), follow()), "", "play");
+  const step = (way) => (stage.nudge(way), follow());
+  const bar = el("input", { type: "range", id: "time", min: 0, max: now.long, step: 0.001, "aria-label": "Time", oninput: () => (stage.seek(Number(bar.value)), follow()), onpointerup: () => bar.blur(), onkeydown: (e) => {
+    const way = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (!way) return;
+    e.preventDefault();
+    step(way);
+  } });
+  let was = null;
+  const follow = () => {
+    const n = stage.now();
+    bar.value = n.time;
+    bar.style.setProperty("--v", (n.time / (n.long || 1)) * 100 + "%");
+    at.textContent = seconds(n.time);
+    if (was === n.playing) return;
+    was = n.playing;
+    play.replaceChildren(ico(was ? "pause" : "play", 22), was ? "Pause" : "Play");
+  };
+  side.replaceChildren(
+    el("h3", { text: "Animations" }),
+    stage.clips.length ? el("div", { class: "list" }, ...stage.clips.map((c) => el("button", { type: "button", class: "line clipb" + (c.name === now.clip ? " on" : ""), "aria-pressed": String(c.name === now.clip), onclick: () => (stage.play(c.name), drawClips(stage, side)) }, ico("play", 26), el("span", { text: c.name }), el("small", { text: c.long.toFixed(1) + " s" })))) : el("small", { text: "This model has no animations in it." }),
+    ...(now.clip ? [
+      el("div", { class: "ends" }, at, el("small", { text: seconds(now.long) })),
+      bar,
+      el("div", { class: "playing" }, square("before", "One frame back (,)", () => step(-1)), play, square("after", "One frame forward (.)", () => step(1))),
+      seg("Speed", [[0.25, "0.25x"], [0.5, "0.5x"], [1, "Normal"]], now.rate, (v) => stage.speed(v)),
+      pages.flip("Keep looping", "", now.again, (on) => stage.loops(on))
+    ] : []),
+    el("h3", { text: "Angle" }),
+    el("div", { class: "angles" }, ...stage.angles.map((a) => button(a, () => stage.turn(a))))
+  );
+  stage.tell(now.clip ? follow : null);
+  if (now.clip) follow();
+}
+function drawParts(stage, box) {
+  let lit = -1;
+  const list = el("div", { class: "list" });
+  const fill = () => list.replaceChildren(...stage.parts.map((p, i) => el("button", { type: "button", class: "line partb", title: p.name, "aria-pressed": "false", onclick: () => {
+    lit = i === lit ? -1 : i;
+    stage.light(lit);
+    [...list.children].forEach((b, n) => {
+      b.classList.toggle("on", n === lit);
+      b.setAttribute("aria-pressed", String(n === lit));
+    });
+  } }, el("span", { text: p.name }), el("small", { text: p.triangles.toLocaleString() }))));
+  box.replaceChildren(el("summary", {}, el("h3", { text: "Details" }), ico("down", 24)), el("div", { class: "inside" },
+    stage.bones ? pages.flip("Rig", stage.bones === 1 ? "1 bone" : `${stage.bones} bones`, false, (on) => stage.showBones(on)) : el("small", { text: "This model has no rig." }),
+    pages.flip("Wireframe", "", false, (on) => stage.showWire(on)),
+    el("div", { class: "ends" }, el("h3", { text: "Parts" }), el("small", { text: "Triangles" })),
+    list
+  ));
+  box.ontoggle = () => {
+    app.details = box.open;
+    if (box.open && !list.firstChild) fill();
+  };
+  box.hidden = false;
+  box.open = Boolean(app.details);
 }
 
 const nearEnd = () => !$("feed") || $("feed").scrollHeight - $("feed").scrollTop - $("feed").clientHeight < 140;
@@ -496,6 +650,12 @@ function workCard(g, entry) {
   const files = (entry.made || []).map((as) => room.files.find((f) => f.name === names.get(as))).filter((f) => f && seen(f));
   if (files.length) card.append(el("div", { class: "thumbs" }, ...files.slice(0, 12).map((f) => thumb(room, f, j.done && !j.ok ? () => face.looks(looksOf(room).find((x) => x.f === f) || room) : null))));
   if (!entry.look) return card;
+  if (codes(room) && j.done && j.change) {
+    const c = j.change;
+    if (j.ok) card.append(el("small", { text: c.state === "in" ? "You put this in and said it's good." : "You left this out." }));
+    else card.append(el("div", { class: "choices" }, button(c.state === "in" ? "Open the change" : "Read the change", () => face.big(looksOf(room)[0], "wait"), "main"), el("small", { text: c.state === "in" ? "It's in Studio. Save it there with Ctrl+S." : "It isn't in Studio yet." })));
+    return card;
+  }
   if (j.ok) card.append(el("small", { text: "You approved this." }));
   else if (!j.done && !(paints(room) && waitingLooks(g).includes(room))) card.append(el("div", { class: "ends" }, el("small", { text: room.busy ? "Being changed right now." : "Being changed." }), button("Open the job", () => face.room(room))));
   else card.append(el("div", { class: "choices" }, button("Looks good", () => approve(room), "main"), button("Go through them", () => face.looks(room)), button("Ask for changes", () => face.write(g, `Change this in "${j.title}": `, "head"))));
@@ -582,7 +742,14 @@ function hello(g) {
   const picks = commands().flatMap((c) => c.list).filter((c) => c.start);
   return el("div", { id: "hello" }, el("h2", { text: "What are we working on?" }), el("p", { class: "soft", text: g.notes ? "Claude and Codex plan together and give the teams their jobs. They can read this game's notes, so you don't have to explain where things are." : "This game has no notes folder yet. Pick one, so Claude and Codex know what they're working on." }), g.notes ? "" : el("p", {}, button("Pick its notes folder", () => openGame(g), "main")), el("div", { id: "starters" }, ...picks.map((c) => el("button", { type: "button", class: "alt", onclick: c.run }, el("b", { text: c.name }), el("small", { text: c.text })))));
 }
+function studioBox(g, kind, list, again) {
+  const help = studioHelp(g, kind);
+  const keys = list.map((w) => JSON.stringify(w));
+  const apart = list.filter((w, i) => keys.indexOf(keys[i]) === i);
+  return el("section", { class: "card", id: "studioHelp" }, el("h3", { text: "Roblox Studio" }), el("p", { text: help.text }), help.steps.length > 1 ? el("ol", {}, ...help.steps.map((t) => el("li", { text: t }))) : help.steps.length ? el("p", { text: help.steps[0] }) : "", /pick|two/.test(kind) && apart.length === list.length ? el("div", { class: "choices" }, ...list.map((w) => button(w.name, () => pickWindow(g, w).then(again)))) : "", el("div", { class: "choices" }, button("Try again", again, /pick|two/.test(kind) ? "" : "main"), button("Connection settings", () => face.show("settings", "app"), "quiet")));
+}
 function freeTeam(d) {
+  if (d.kind === "script" && !hq.links.Roblox_Studio) return el("div", { id: "free" }, faces(d.id), el("h2", { text: `${d.name} needs Roblox Studio` }), studioBox(app.game, "off", [], () => findStudio(true).then(() => fillFeed())));
   return el("div", { id: "free" }, faces(d.id), el("h2", { text: `${d.name} is free` }), el("p", { class: "soft", text: `${d.does}. Write below what you need, and the head developer gives it to this team.` }), el("div", { class: "choices" }, button("New job here", () => openJob(app.game, { title: "", kind: d.kind, dept: d.id, save: "", brief: "" }, null, true), "main", "plus"), button("Rules and models", () => openDept(app.game, d.id))));
 }
 function fillFeed() {
@@ -615,7 +782,7 @@ function chatHead() {
   const pick = pickable.length > 1 ? el("div", { class: "jobpick", role: "group", "aria-label": "Jobs of this team" }, ...pickable.map((j) => el("button", { type: "button", class: "alt btn" + (j === g ? " on" : ""), title: j.state.job.title, onclick: () => face.room(j) }, j.state.job.title, j.news && j !== g ? el("span", { class: "count", text: j.news }) : ""))) : "";
   if (!g.job) return [top];
   const j = g.state.job;
-  const note = g.resting ? g.doing : g.busy ? "Working right now. You can watch or tell them something." : j.ok ? "Done, and you approved it." : j.done ? (waitingLooks(game).includes(g) ? "Done. It's waiting for your yes." : "Done.") : "Stopped. Press Carry on when you're ready.";
+  const note = g.resting ? g.doing : g.busy ? "Working right now. You can watch or tell them something." : codes(g) && j.done && j.change ? { ready: "Written. Read the change, then put it in.", in: j.ok ? "In Studio, and you said it's good." : "In Studio. Look at it there, then say if it's good.", left: "You left this out." }[j.change.state] : j.ok ? "Done, and you approved it." : j.done ? (waitingLooks(game).includes(g) ? "Done. It's waiting for your yes." : "Done.") : j.studio ? "Waiting for your game in Studio." : "Stopped. Press Carry on when you're ready.";
   return [top, el("div", { class: "top" }, el("small", { id: "roomNote", text: note }), pick), jobBox(g)];
 }
 const BITS = { wait: ["next", ""], look: ["ready", "is-look"], ok: ["approved", "is-done"], failed: ["didn't work", "is-bad"] };
@@ -628,13 +795,13 @@ function jobBox(g) {
     const on = x.state === "wait" && x.name === now;
     const [text, kind] = on ? ["drawing", "is-on"] : x.state === "wait" && !g.busy ? ["not made", ""] : BITS[x.state];
     return el("span", { class: kind }, x.name, el("small", { text }));
-  }) : [...new Set((g.state.saved || []).map((x) => x.as.split("/")[0]))].map((name) => el("span", { class: j.ok ? "is-done" : "is-look" }, name, el("small", { text: j.ok ? "approved" : "saved" })));
+  }) : codes(g) ? (j.scripts || []).map((x) => el("span", { class: x.now && !x.want ? "is-done" : "is-look" }, x.name, el("small", { text: x.now && !x.want ? "in Studio" : x.made ? "new" : "in work" }))) : [...new Set((g.state.saved || []).map((x) => x.as.split("/")[0]))].map((name) => el("span", { class: j.ok ? "is-done" : "is-look" }, name, el("small", { text: j.ok ? "approved" : "saved" })));
   const count = list.length ? `${made} of ${list.length}` : savedCount(g);
-  const toggle = g.busy ? button("Stop", () => stopOne(g)) : list.some((x) => x.state === "failed") ? button("Try again", () => resume(g), "main") : j.done ? "" : button("Carry on", () => resume(g), "main");
+  const toggle = g.busy ? button("Stop", () => stopOne(g)) : list.some((x) => x.state === "failed") ? button("Try again", () => resume(g), "main") : j.done || j.studio ? "" : button("Carry on", () => resume(g), "main");
   if (toggle) toggle.id = "jobStop";
-  return el("div", { id: "job", class: "glass" }, el("div", { class: "ends" }, el("b", { class: "name", id: "jobName", text: j.title }), el("span", { class: "soft", text: count }), toggle), list.length ? meter((made + (now ? 0.4 : 0)) / list.length, `${made} of ${list.length} made`) : "", bits.length && (g.busy || list.some((x) => x.state === "failed")) ? el("div", { class: "bits" }, ...bits) : "", el("div", { class: "choices" }, waitingLooks(app.game).includes(g) ? button("Go through them", () => face.looks(g), "main") : "", button("Files", () => ((filesNow = openFiles(g)), refreshFiles(g)), "quiet"), button("What to do", () => openBrief(g), "quiet")));
+  return el("div", { id: "job", class: "glass" }, el("div", { class: "ends" }, el("b", { class: "name", id: "jobName", text: j.title }), el("span", { class: "soft", text: count }), toggle), list.length ? meter((made + (now ? 0.4 : 0)) / list.length, `${made} of ${list.length} made`) : "", bits.length && (g.busy || list.some((x) => x.state === "failed")) ? el("div", { class: "bits" }, ...bits) : "", el("div", { class: "choices" }, waitingLooks(app.game).includes(g) ? (codes(g) ? button(j.change && j.change.state === "in" ? "Open the change" : "Read the change", () => face.big(looksOf(g)[0], "wait"), "main") : button("Go through them", () => face.looks(g), "main")) : "", codes(g) ? "" : button("Files", () => ((filesNow = openFiles(g)), refreshFiles(g)), "quiet"), button("What to do", () => openBrief(g), "quiet")), !g.busy && j.studio ? studioBox(g, j.studio.kind, j.studio.list, () => resume(g)) : "");
 }
-const signOf = (g) => [g.id, g.busy, g.doing, g.resting, g.job && [g.state.job.items, g.state.job.done, g.state.job.ok, g.state.job.hold, g.state.job.now, (g.state.saved || []).length], app.teamOpen, chatsOf(app.game), app.game.jobs.map((j) => [j.id, j.busy, j.news, isClosed(j)])];
+const signOf = (g) => [g.id, g.busy, g.doing, g.resting, g.job && [g.state.job.items, g.state.job.done, g.state.job.ok, g.state.job.hold, g.state.job.now, (g.state.saved || []).length, g.state.job.studio, g.state.job.scripts, g.state.job.change], app.teamOpen, chatsOf(app.game), app.game.jobs.map((j) => [j.id, j.busy, j.news, isClosed(j)])];
 function drawChat(fresh) {
   let box = $("chat");
   if (!box || fresh) {
@@ -653,7 +820,7 @@ function drawChat(fresh) {
 }
 
 const PANELS = { guide: pages.guide, usage: pages.usage, needs: pages.needs, settings: pages.settings, jobs: pages.jobs, work: pages.allWork, notes: pages.notesPage };
-const LIVE = { guide: () => hq.games.map((g) => [g.id, g.name, Boolean(g.icon), g.pixel, bellCount(g), g.news, Boolean(g.busy) || g.jobs.some((j) => j.busy)]), usage: () => [meterOf("claude"), meterOf("codex"), app.game.busy, app.game.live && app.game.live.who, app.game.state.agents, app.game.state.models], needs: () => [needsOf(app.game).map((n) => [n.id, n.text]), update.ready && update.ready.version, update.bad, update.busy, update.waiting, update.saved, hq.settings.later], jobs: () => [app.game.state.goal, auto(app.game), app.game.state.plans, app.game.state.depts, app.game.jobs.map((j) => [j.id, jobState(j), j.busy, j.state.job, j.files.length, (j.state.saved || []).length])], work: () => [app.game.jobs.map((j) => [j.id, j.state.job.ok, looksOf(j).map((x) => [x.key, x.mark, x.at])])], check: () => [hq.test.busy, hq.test.doing, hq.test.state.checks, app.starting], settings: () => [], notes: () => [] };
+const LIVE = { guide: () => hq.games.map((g) => [g.id, g.name, Boolean(g.icon), g.pixel, bellCount(g), g.news, Boolean(g.busy) || g.jobs.some((j) => j.busy)]), usage: () => [meterOf("claude"), meterOf("codex"), app.game.busy, app.game.live && app.game.live.who, app.game.state.agents, app.game.state.models], needs: () => [needsOf(app.game).map((n) => [n.id, n.text]), update.ready && update.ready.version, update.bad, update.busy, update.waiting, update.saved, hq.settings.later], jobs: () => [app.game.state.goal, auto(app.game), app.game.state.plans, app.game.state.depts, app.game.jobs.map((j) => [j.id, jobState(j), j.busy, j.state.job, j.files.length, (j.state.saved || []).length])], work: () => [app.game.jobs.map((j) => [j.id, j.state.job.ok, looksOf(j).map((x) => [x.key, x.mark, x.at, x.change && x.change.state])])], check: () => [hq.test.busy, hq.test.doing, hq.test.state.checks, app.starting], settings: () => [], notes: () => [] };
 function drawPanel(force) {
   const name = app.panel;
   $("shade").hidden = !name;
@@ -745,9 +912,13 @@ function aim() {
   grow();
   drawStatus();
 }
-const toOf = (g) => (paints(g) ? "codex" : app.to[g.id] || (g.job ? "claude" : "head"));
+const toOf = (g) => (paints(g) ? "codex" : codes(g) ? "claude" : app.to[g.id] || (g.job ? "claude" : "head"));
 function setTo(g, value) {
   app.to[g.id] = value;
+  if (!g.job) {
+    hq.settings.to = { ...hq.settings.to, [g.id]: value };
+    saveSettings();
+  }
   aim();
   $("message").focus();
 }
@@ -901,10 +1072,11 @@ Object.assign(face, {
     app.reel = kind;
     reset();
     app.key = x.key;
-    app.full = Boolean(x.f);
+    app.full = Boolean(x.f || x.change);
     app.mode = mode || "";
     app.from = app.panel;
-    if (!x.f) return face.room(x.room);
+    script = 0;
+    if (!x.f && !x.change) return face.room(x.room);
     if (app.panel) face.close();
     morph(() => drawHome());
   },
@@ -957,11 +1129,11 @@ function commands() {
   const skills = useful.length ? [{ name: "Use a skill", list: useful.map((x) => ({ name: x.name, text: x.about.slice(0, 90) + (x.about.length > 90 ? "..." : ""), run: put(`Use the skill ${x.name}: `) })) }] : [];
   const every = rooms().some((x) => x !== g && x.busy) ? [{ name: "Stop", list: [{ name: "Stop everything", text: "Every chat and every job", run: run(stopAll) }] }] : [];
   const usual = g.job ? "claude" : "head";
-  const who = paints(g) ? [] : [{ name: "Who answers", list: (g.job ? [["claude", "Claude", "The usual one in a job, it checks the work"], ["codex", "Only Codex", "It makes the files"]] : [["head", "The head developer", "They sort it out, one of them answers"], ["both", "Both of them", "One after the other"], ["claude", "Only Claude", ""], ["codex", "Only Codex", ""]]).map(([id, name, text]) => ({ name, text, run: run(() => setTo(g, id === usual ? "" : id)) })) }];
+  const who = paints(g) || codes(g) ? [] : [{ name: "Who answers", list: (g.job ? [["claude", "Claude", "The usual one in a job, it checks the work"], ["codex", "Only Codex", "It makes the files"]] : [["head", "The head developer", "They sort it out, one of them answers"], ["both", "Both of them", "One after the other"], ["claude", "Only Claude", ""], ["codex", "Only Codex", ""]]).map(([id, name, text]) => ({ name, text, run: run(() => setTo(g, id === usual ? "" : id)) })) }];
   const swaps = AGENTS.filter((x) => g.job && a[x].started && !g.busy && !(paints(g) && x === "claude"));
   const chats = swaps.length ? [{ name: "Chats", list: swaps.map((x) => ({ name: `Fresh ${NAMES[x]} chat`, text: "Hands over a checked note, so nothing is lost", run: run(() => work(g, "swap", () => swap(g, x))) })) }] : [];
   if (g.job) return [
-    ...(paints(g) ? [] : [{ name: "This job", list: [{ name: "Check everything again", text: "Claude looks at every file once more", run: run(() => send(g, "Check every file of this job again, closely, and save or fix what's left.", "claude")) }] }]),
+    ...(paints(g) || codes(g) ? [] : [{ name: "This job", list: [{ name: "Check everything again", text: "Claude looks at every file once more", run: run(() => send(g, "Check every file of this job again, closely, and save or fix what's left.", "claude")) }] }]),
     ...who, ...chats, ...skills, ...every
   ];
   const writer = (([...g.log].reverse().find((e) => AGENTS.includes(e.who)) || {}).who === "codex" ? "codex" : "claude");
@@ -1181,7 +1353,10 @@ addEventListener("click", (e) => {
   const [from, to] = b.matches(".go") ? [560, 1120] : b.matches(".tile") ? [460, 920] : b.matches("[aria-label=Close]") ? [600, 420] : b.matches("#top button,.chattab,#links button") ? [400, 640] : [520, 640];
   beep(from, to);
 }, true);
+let tabbed = false;
+addEventListener("pointerdown", () => (tabbed = false), true);
 addEventListener("keydown", (e) => {
+  if (e.key === "Tab") tabbed = true;
   if (!app.game) return;
   if (e.key === "F11") {
     e.preventDefault();
@@ -1211,6 +1386,13 @@ addEventListener("keydown", (e) => {
     e.preventDefault();
     return openChat(c.id);
   }
+  if (viewer.stage && app.full && !app.mode && !e.ctrlKey && !e.metaKey && !e.altKey && (!typing || e.target.id === "time") && !(e.key === " " && tabbed && e.target.closest("button,summary"))) {
+    const does = { " ": () => viewer.stage.pause(), ",": () => viewer.stage.nudge(-1), ".": () => viewer.stage.nudge(1) }[e.key];
+    if (does) {
+      e.preventDefault();
+      return does();
+    }
+  }
   if (typing || e.ctrlKey || e.metaKey || e.altKey || app.panel || app.mode) return;
   if (e.key.toLowerCase() === "m" && !app.full) {
     e.preventDefault();
@@ -1220,7 +1402,7 @@ addEventListener("keydown", (e) => {
   const { item: x } = current();
   if (!near || !x) return;
   const onButton = e.target.closest("button,summary") && !e.target.closest(".tile,#show");
-  const does = { ArrowRight: () => go(1), ArrowLeft: () => go(-1), Enter: onButton || x.mark ? null : () => judge(x, { ok: true }), c: x.f && !x.mark ? () => ((app.mode = "change"), face.work()) : null, d: x.f && !x.mark ? () => startDraw(x) : null }[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+  const does = { ArrowRight: () => go(1), ArrowLeft: () => go(-1), Enter: onButton || x.mark ? null : x.change ? (app.full ? null : () => face.big(x, "wait")) : () => judge(x, { ok: true }), c: (x.f || x.change) && !x.mark && !x.room.working ? () => ((app.mode = "change"), face.work()) : null, d: x.f && !x.mark ? () => startDraw(x) : null }[e.key.length === 1 ? e.key.toLowerCase() : e.key];
   if (!does || (e.target.closest("canvas") && /^Arrow/.test(e.key))) return;
   e.preventDefault();
   const tile = e.target.closest("#tiles");
@@ -1408,6 +1590,7 @@ async function enter(desktop) {
   if (!hq.settings.you || !hq.games.length) await meet();
   if (hq.settings.fill !== false) fillScreen();
   readLook();
+  Object.assign(app.to, hq.settings.to);
   fit();
   addEventListener("resize", fit);
   $("gate").hidden = true;
@@ -1476,7 +1659,7 @@ async function begin() {
   if (!allowed) return gate("Claude didn't answer yet, so Game HQ can't start.", "Try again", reload);
   if (allowed === "granted") return enter(desktop).catch((err) => ($("gate").hidden = false, $("app").hidden = true, gate("Couldn't start: " + err.message, "Try again", reload)));
   if (allowed === "denied") return gate("The app was told it can't run programs, so it can't start Claude or Codex.", "Change that", () => desktop.permissions.manage().then(start, (err) => gate(err.message, "Try again", reload)));
-  gate("Game HQ starts Claude Code and Codex on your PC. Claude Code uses the sign-in it already has. Codex gets its own sign-in here, so its chats stay out of your Codex app. They can read your games' notes and the pictures you add, and look at Blender. Claude can also look at Roblox Studio. Neither can change your games. In a job that you start, Codex may write files in that job's own folder, and the app copies finished ones to the notes folder you picked. The app itself keeps chats in Dev\\GameHQ and Codex's part of them in .codex-studio, both in your user folder, finds and tests the Studio and Blender connections that Claude or Codex already use, and gets your game icons from Roblox.", "Turn on", () => desktop.permissions.request(["full-access", "notifications"]).then(start, (err) => gate(err.message, "Try again", reload)));
+  gate("Game HQ starts Claude Code and Codex on your PC. Claude Code uses the sign-in it already has. Codex gets its own sign-in here, so its chats stay out of your Codex app. They can read your games' notes and the pictures you add, and look at Blender. Claude can also look at Roblox Studio. Neither can change your games. When Claude writes a script, you see every old and new line first, and nothing changes in Studio until you press Put it in. The app never saves or publishes a game. In a job that you start, Codex and Claude may write files in that job's own folder, and the app copies finished ones to the notes folder you picked. The app itself keeps chats in Dev\\GameHQ and Codex's part of them in .codex-studio, both in your user folder, finds and tests the Studio and Blender connections that Claude or Codex already use, and gets your game icons from Roblox.", "Turn on", () => desktop.permissions.request(["full-access", "notifications"]).then(start, (err) => gate(err.message, "Try again", reload)));
 }
 const start = () => begin().catch((err) => gate("Couldn't start: " + err.message, "Try again", reload));
 let hotData = null;

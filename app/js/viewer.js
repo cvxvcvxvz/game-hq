@@ -1,4 +1,4 @@
-import { Scene, PerspectiveCamera, WebGLRenderer, HemisphereLight, DirectionalLight, PointLight, Box3, Vector3, Group, Mesh, AnimationMixer, TextureLoader, CanvasTexture, NearestFilter, SRGBColorSpace, AdditiveBlending, DoubleSide, PCFShadowMap, MeshStandardMaterial, MeshBasicMaterial, CylinderGeometry, TorusGeometry, RingGeometry, PlaneGeometry, GLTFLoader, OrbitControls } from "../lib/three.js";
+import { Scene, PerspectiveCamera, WebGLRenderer, HemisphereLight, DirectionalLight, PointLight, Box3, Vector3, Group, Mesh, AnimationMixer, TextureLoader, CanvasTexture, Color, NearestFilter, SRGBColorSpace, AdditiveBlending, DoubleSide, PCFShadowMap, MeshStandardMaterial, MeshBasicMaterial, CylinderGeometry, TorusGeometry, RingGeometry, PlaneGeometry, InstancedMesh, Object3D, Points, PointsMaterial, BufferGeometry, BufferAttribute, LoopOnce, LoopRepeat, GLTFLoader, OrbitControls } from "../lib/three.js";
 import { el } from "./text.js";
 import { color, moving, onLook } from "./look.js";
 
@@ -21,6 +21,11 @@ async function read(bytes) {
   });
   return loader.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), "");
 }
+const dot = () => shade(32, 32, (x) => {
+  x.fillStyle = "#fff";
+  x.arc(16, 16, 14, 0, 7);
+  x.fill();
+});
 const shade = (w, h, paint) => {
   const c = document.createElement("canvas");
   c.width = w;
@@ -80,6 +85,31 @@ function pad(scene) {
   neon(new CylinderGeometry(PAD - 0.39, PAD - 0.39, 1.7, 96, 1, true), 0.86, false, 0.8, { blending: AdditiveBlending, map: beam });
   return glow;
 }
+const named = (o) => o.userData.name || o.name;
+function partsOf(meshes) {
+  const count = (o) => (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
+  if (meshes.length !== 1 || !meshes[0].isSkinnedMesh) return meshes.map((mesh) => ({ name: named(mesh) || named(mesh.parent) || "Part", triangles: count(mesh), mesh, geometry: mesh.geometry }));
+  const [mesh] = meshes;
+  const { index, attributes: { skinIndex, skinWeight } } = mesh.geometry;
+  const own = new Map();
+  for (let i = 0; i < count(mesh) * 3; i += 3) {
+    const corners = [0, 1, 2].map((n) => (index ? index.getX(i + n) : i + n));
+    const pull = new Map();
+    for (const c of corners) for (let n = 0; n < 4; n++) {
+      const bone = skinIndex.getComponent(c, n);
+      pull.set(bone, (pull.get(bone) || 0) + skinWeight.getComponent(c, n));
+    }
+    const bone = [...pull].reduce((a, b) => (b[1] > a[1] ? b : a))[0];
+    if (!own.has(bone)) own.set(bone, []);
+    own.get(bone).push(...corners);
+  }
+  return [...own].map(([bone, corners]) => {
+    const geometry = new BufferGeometry();
+    for (const [k, v] of Object.entries(mesh.geometry.attributes)) geometry.setAttribute(k, v);
+    geometry.setIndex(new BufferAttribute(new Uint32Array(corners), 1));
+    return { name: named(mesh.skeleton.bones[bone]), triangles: corners.length / 3, mesh, geometry };
+  });
+}
 
 export async function view3d(bytes, { home = false, label = "3D model" } = {}) {
   const gltf = await read(bytes);
@@ -107,8 +137,10 @@ export async function view3d(bytes, { home = false, label = "3D model" } = {}) {
   gltf.scene.rotation.y = Math.PI;
   model.add(gltf.scene);
   let triangles = 0;
+  const meshes = [];
   model.traverse((o) => {
     if (!o.isMesh) return;
+    meshes.push(o);
     o.frustumCulled = false;
     o.castShadow = true;
     triangles += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
@@ -136,15 +168,113 @@ export async function view3d(bytes, { home = false, label = "3D model" } = {}) {
     camera.position.set(v.x, y + v.y, v.z);
     controls.update();
   };
+  const bones = [];
+  model.traverse((o) => o.isBone && bones.push(o));
+  let parts = null;
+  const extra = { bones: null, wire: null, part: null };
+  const onTop = (mesh, geometry, skin) => {
+    const copy = mesh.clone(false);
+    Object.assign(copy, { name: "", geometry, material: skin, castShadow: false, frustumCulled: false, renderOrder: 2, morphTargetInfluences: mesh.morphTargetInfluences });
+    copy.position.set(0, 0, 0);
+    copy.quaternion.identity();
+    copy.scale.setScalar(1);
+    mesh.add(copy);
+    return copy;
+  };
+  const clear = (kind) => {
+    if (!extra[kind]) return;
+    for (const o of extra[kind]) {
+      o.removeFromParent();
+      if (o.material.map) o.material.map.dispose();
+      o.material.dispose();
+      if (o.isPoints || o.isInstancedMesh) o.geometry.dispose();
+    }
+    extra[kind] = null;
+  };
+  const links = bones.filter((b) => b.parent && b.parent.isBone);
+  const from = new Vector3();
+  const to = new Vector3();
+  const place = new Object3D();
+  const follow = () => {
+    if (!extra.bones) return;
+    const [edge, fill, ...dots] = extra.bones;
+    scene.updateMatrixWorld();
+    links.forEach((b, i) => {
+      from.setFromMatrixPosition(b.parent.matrixWorld);
+      to.setFromMatrixPosition(b.matrixWorld);
+      const long = from.distanceTo(to);
+      place.position.copy(from);
+      place.lookAt(to);
+      for (const [o, wide, more] of [[edge, 0.095, 0.03], [fill, 0.06, 0]]) {
+        const w = Math.min(wide, long * 0.2 + more);
+        place.scale.set(w, w, long || 0.0001);
+        place.updateMatrix();
+        o.setMatrixAt(i, place.matrix);
+      }
+    });
+    edge.instanceMatrix.needsUpdate = fill.instanceMatrix.needsUpdate = true;
+    for (const o of dots) {
+      bones.forEach((b, i) => o.geometry.attributes.position.setXYZ(i, ...from.setFromMatrixPosition(b.matrixWorld)));
+      o.geometry.attributes.position.needsUpdate = true;
+    }
+  };
+  const showBones = (on) => {
+    clear("bones");
+    if (on && bones.length) {
+      const skin = { transparent: true, depthTest: false, depthWrite: false, toneMapped: false };
+      const shape = new CylinderGeometry(0.3, 1, 1, 8).translate(0, 0.5, 0).rotateX(Math.PI / 2);
+      extra.bones = [...["#0b0b11", "#ffffff"].map((c) => new InstancedMesh(shape, new MeshBasicMaterial({ ...skin, color: c }), links.length)), ...[["#0b0b11", 17], ["#ffffff", 12]].map(([c, size]) => new Points(new BufferGeometry().setAttribute("position", new BufferAttribute(new Float32Array(bones.length * 3), 3)), new PointsMaterial({ ...skin, color: c, size, sizeAttenuation: false, map: dot() })))];
+      extra.bones.forEach((o, i) => Object.assign(o, { frustumCulled: false, renderOrder: 4 + i }));
+      scene.add(...extra.bones);
+    }
+    tint();
+  };
+  const showWire = (on) => {
+    clear("wire");
+    if (on) extra.wire = meshes.map((m) => onTop(m, m.geometry, new MeshBasicMaterial({ wireframe: true, color: "#ffffff", transparent: true, opacity: 0.62, depthWrite: false, toneMapped: false })));
+    for (const m of meshes.flatMap((o) => o.material)) Object.assign(m, { polygonOffset: on, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+    draw();
+  };
+  const light = (at) => {
+    clear("part");
+    const p = at >= 0 && parts[at];
+    if (p) extra.part = [onTop(p.mesh, p.geometry, new MeshBasicMaterial({ transparent: true, opacity: 0.72, depthTest: false, depthWrite: false, toneMapped: false }))];
+    tint();
+  };
   const mixer = new AnimationMixer(gltf.scene);
   let action = null;
   let playing = true;
+  let rate = 1;
+  let again = true;
+  let told = null;
+  const frameOf = (clip) => {
+    let gap = 1;
+    for (const { times } of clip.tracks) for (let i = 1; i < times.length; i++) if (times[i] - times[i - 1] > 0.004) gap = Math.min(gap, times[i] - times[i - 1]);
+    return gap < 0.11 ? gap : 1 / 30;
+  };
+  const frames = new Map(gltf.animations.map((c) => [c, frameOf(c)]));
+  const looped = (a) => {
+    const on = again && a.getClip().duration > 0;
+    return a.setLoop(on ? LoopRepeat : LoopOnce, on ? Infinity : 1).setEffectiveTimeScale(rate);
+  };
+  const seek = (time) => {
+    if (!action) return;
+    const long = action.getClip().duration;
+    playing = false;
+    mixer.stopAllAction();
+    looped(action.reset()).setEffectiveWeight(1).play();
+    action.time = Math.max(0, Math.min(long, time));
+    mixer.update(0);
+    draw();
+  };
+  mixer.addEventListener("finished", (e) => e.action === action && (playing = false));
   const play = (name) => {
     const clip = gltf.animations.find((c) => c.name === name);
     if (!clip) return;
     const next = mixer.clipAction(clip);
     if (action && action !== next) action.fadeOut(0.18);
-    next.reset().fadeIn(action ? 0.18 : 0).play();
+    next.clampWhenFinished = true;
+    looped(next.reset()).fadeIn(action && action !== next ? 0.18 : 0).play();
     action = next;
     playing = true;
     draw();
@@ -152,6 +282,8 @@ export async function view3d(bytes, { home = false, label = "3D model" } = {}) {
   const tint = () => {
     const [n] = color();
     for (const m of glow) m.color.set(n);
+    if (extra.part) extra.part[0].material.color.set(n);
+    if (extra.bones) extra.bones[3].material.color.set(n);
     rim.color.set(n);
     lamp.color.set(n);
     controls.autoRotate = home && moving();
@@ -167,6 +299,8 @@ export async function view3d(bytes, { home = false, label = "3D model" } = {}) {
   const render = (step) => {
     if (playing) mixer.update(step);
     controls.update(step);
+    if (told) told();
+    follow();
     renderer.render(scene, camera);
   };
   const loop = (now) => {
@@ -211,10 +345,33 @@ export async function view3d(bytes, { home = false, label = "3D model" } = {}) {
     angles: Object.keys(ANGLES),
     clips: gltf.animations.map((c) => ({ name: c.name, long: c.duration })),
     facts: `${Math.round(triangles).toLocaleString()} triangles, ${size.x.toFixed(1)} wide, ${size.y.toFixed(1)} tall, ${size.z.toFixed(1)} long`,
-    now: () => ({ clip: action ? action.getClip().name : "", playing }),
+    now: () => ({ clip: action ? action.getClip().name : "", playing, time: action ? action.time : 0, long: action ? action.getClip().duration : 0, rate, again }),
     play,
     pause() {
+      if (!playing && action && (action.paused || (!again && action.time >= action.getClip().duration))) looped(action.reset()).play();
       playing = !playing;
+      draw();
+    },
+    seek,
+    nudge(way) {
+      const one = action && frames.get(action.getClip());
+      if (one) seek((Math.round(action.time / one) + way) * one);
+    },
+    speed(v) {
+      rate = v;
+      if (action) action.setEffectiveTimeScale(rate);
+    },
+    loops(on) {
+      again = on;
+      if (action) looped(action);
+    },
+    tell: (f) => (told = f),
+    bones: bones.length,
+    showBones,
+    showWire,
+    light,
+    get parts() {
+      return (parts ||= partsOf(meshes).sort((a, b) => b.triangles - a.triangles));
     },
     turn,
     start: draw,
@@ -231,7 +388,9 @@ export async function view3d(bytes, { home = false, label = "3D model" } = {}) {
     },
     end() {
       over = true;
+      told = null;
       cancelAnimationFrame(frame);
+      for (const kind of Object.keys(extra)) clear(kind);
       quit();
       document.removeEventListener("visibilitychange", draw);
       controls.dispose();
