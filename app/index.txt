@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Game HQ</title>
+<meta name="claude:search" content="Game HQ is a dark desktop app for running game projects with Claude and Codex. It looks like a neon pixel art room with a giant screen that shows the newest pictures and 3D models to approve, a crew on a couch and at desks, a slide-in game menu, a head developer chat, team chats, a progress tube for the whole goal, music and fireplace sounds, and Christmas decorations. Also called a multi-agent chat or AI game studio.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access", "notifications"]}</script>
+<link rel="icon" href="data:,">
+<link rel="preload" href="fonts/saira.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<section id="gate">
+<h1>Game HQ</h1>
+<p id="gateText">Starting.</p>
+<button id="gateButton" class="go btn" type="button" hidden>Turn on</button>
+</section>
+<div id="app" hidden>
+<div id="room" aria-hidden="true">
+<canvas id="sky" class="px" width="168" height="204"></canvas>
+<div id="under" class="px"></div>
+<div id="wall" class="px"></div>
+<div id="dusk"></div>
+</div>
+<main id="home">
+<header id="top"></header>
+<button id="tube" type="button" aria-label="Progress on the whole goal"><span></span></button>
+<div id="stage" data-deep="no"><div class="edge"><i></i><i></i></div><div class="inside"><div class="floor"></div><div class="motes"></div><div class="beam"></div><div class="pad"></div></div></div>
+<section id="screen" aria-label="Newest work" tabindex="-1"></section>
+<div id="crew" aria-hidden="true"></div>
+<div id="desks"></div>
+<button id="bubble" class="glass" type="button" hidden></button>
+<div id="tiles" class="glass" role="group" aria-label="Waiting for you" hidden></div>
+<nav id="dock" aria-label="Chats"></nav>
+<div id="bar"></div>
+</main>
+<section id="full" aria-label="Full screen view" hidden></section>
+<div id="shade" hidden></div>
+<div id="panel"></div>
+<div id="alert" class="glass" role="alert" hidden></div>
+<form id="composer" class="glass">
+<div id="menu" hidden></div>
+<div id="pics" hidden></div>
+<textarea id="message" rows="1" aria-label="Message"></textarea>
+<p id="hint" role="status" hidden></p>
+<div id="row">
+<button id="attach" class="line" type="button"></button>
+<button id="actions" class="line" type="button" aria-haspopup="true" aria-expanded="false"></button>
+<button id="to" class="alt" type="button" hidden></button>
+<span class="grow"></span>
+<button id="stop" class="alt" type="button" hidden>Stop</button>
+<button id="send" class="go" aria-label="Send"></button>
+</div>
+<input id="file" type="file" accept="image/png,image/jpeg,image/webp,image/gif,video/*" multiple hidden>
+</form>
+<p id="status" role="status"></p>
+<dialog id="modelBox"></dialog>
+<dialog id="gameBox"></dialog>
+<dialog id="noteBox"></dialog>
+<dialog id="reportBox"></dialog>
+</div>
+<script type="module" src="js/ui.js"></script>
+</body>
+</html>

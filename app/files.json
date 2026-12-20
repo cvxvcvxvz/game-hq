@@ -1,0 +1,235 @@
+{
+ "version": "0.12.3",
+ "needs": [
+  "desktop",
+  "dictation",
+  "artifact"
+ ],
+ "files": {
+  "README.md": [
+   2850,
+   "6af6cfa66ea3ca5c8c1829c5e88fec844c0f7e939b40c162d0e3799e3a22f0bd"
+  ],
+  "art/base-blue.png": [
+   68215,
+   "83111f583a6d4539532ae311f6534921da08041bf7a542ee2924e0ac0551cc06",
+   "818f04080d5174347f6aa598837da662a6d2090b7f27489070a76805e6ee69c4"
+  ],
+  "art/base-mint.png": [
+   68466,
+   "c763c0d322ca99aad571fb479ceb310755d5934c0776f733642b41ad03ef6b36",
+   "2ec5d56846a56483d989336c2eae54dcde05827df17f9e828bab64f692c36f5d"
+  ],
+  "art/base-pink.png": [
+   69886,
+   "b5ae5da843be32655ac697dea23e09ee1c7489ffb9d7a6a5d0a73eaa25a70bc1",
+   "def13a144635bdd45f89f7325e2a8c50312ab8315ae66d74a54e010e36851942"
+  ],
+  "art/base-red.png": [
+   67501,
+   "6d61b412f52370ff0754e5abde2cf90398ad3e10d1f2c2a1156a2a891ef53803",
+   "6be078972b2d809d9be6a87dd5ef1d87e24f6ba260cbaf1972df540698555f6a"
+  ],
+  "art/base-violet.png": [
+   69107,
+   "b3d8e748512c24ca538ef895a93f86eff82ac44dc669dd6d0f54f2c23ce308ae",
+   "fef17f85b8bd9a813d46595045bdcf1955f081508f0765a1acb23bb64a20c847"
+  ],
+  "art/base-white.png": [
+   72020,
+   "706c3366d5dcecdd0aeb54466054448cf3dfcaf8398461590e480cd74f3c5fe4",
+   "c4c911a00f1425007d0c1ae46491a9476629c26f6a7cbe8183b44ff25c70668e"
+  ],
+  "art/base-xmas.png": [
+   67013,
+   "e6e02c1449ae2ab1583e414c1538a50d762552e42892a891741838e3182d1e47",
+   "7643d50fac24454146642e7da7602d8147e8c4b7e6d2407728fc6e392f491916"
+  ],
+  "art/crew-more-xmas.png": [
+   3541,
+   "3893425f39651b8fe25c5785b946d5cf673241406e820e005b84dc5c88c37d2c",
+   "3893425f39651b8fe25c5785b946d5cf673241406e820e005b84dc5c88c37d2c"
+  ],
+  "art/crew-more.png": [
+   2827,
+   "0c1fb60d1e109bf4009c8150d050539c5aae9fa9533f32b4fabed1136a94a64c",
+   "0c1fb60d1e109bf4009c8150d050539c5aae9fa9533f32b4fabed1136a94a64c"
+  ],
+  "art/crew-xmas.png": [
+   40765,
+   "f3539255581f6b93c0f59891bfe8533d0feadee585b8313ecf169d53d2482875",
+   "ef7d02c5f820a64a2f27c8242a010b31f896be8ae4c62d89d44720c332118fa4"
+  ],
+  "art/crew.png": [
+   35483,
+   "8b040330e9b21083f57e500f34701ffcd168e4501a474e153d1d3e5bb6948fe3",
+   "696ad60aa87b014d3e18bdad2cbdb84a259f668e34e10fe94c597366765b246f"
+  ],
+  "art/outside-snow.png": [
+   38164,
+   "ab9179e026ac7de67cce6eee606eea85d75bae285b06796fb21efe01feb13c72",
+   "41af8044cb49782b147d88a52fca202302abbe77b7ea3ccdd432227ed335c9bb"
+  ],
+  "art/outside.png": [
+   36686,
+   "6875d03e4b1eb051be8f4a281cfbc002c0c56fbc23d4c6cbf4d3719963c1baf7",
+   "5bb1853627c84a9b0e107e985f29a7b1675c70b3ca76d5d9012a50530ec4ccb4"
+  ],
+  "art/plain-blue.png": [
+   4762,
+   "510624322fa16ff68930972cded218c4a301c797dbb7b43634664b3e7f2ea23e",
+   "510624322fa16ff68930972cded218c4a301c797dbb7b43634664b3e7f2ea23e"
+  ],
+  "art/plain-mint.png": [
+   4676,
+   "17cf71fed12e7c20693adfb039524c9b031ad07af075aef89d64bc368fdcb0eb",
+   "17cf71fed12e7c20693adfb039524c9b031ad07af075aef89d64bc368fdcb0eb"
+  ],
+  "art/plain-pink.png": [
+   4850,
+   "a24ea1e671693812f1140a45b429aa720888ea9c83410b8381ab63bb7dd4ce54",
+   "a24ea1e671693812f1140a45b429aa720888ea9c83410b8381ab63bb7dd4ce54"
+  ],
+  "art/plain-red.png": [
+   4660,
+   "aa79c736aadfdbfdcab1ee413500e5ad4a3ce604db49b2408d1577d4fef0d2d5",
+   "aa79c736aadfdbfdcab1ee413500e5ad4a3ce604db49b2408d1577d4fef0d2d5"
+  ],
+  "art/plain-violet.png": [
+   4894,
+   "aa31942a8b6a7496addc5fb97c17e8de7c9a842edfa0f97aeaea6ce682dddf0d",
+   "aa31942a8b6a7496addc5fb97c17e8de7c9a842edfa0f97aeaea6ce682dddf0d"
+  ],
+  "art/plain-white.png": [
+   4968,
+   "bebccd16c7c879fa83bcf22b824ddf3a92336cef00281afd49bdcccae166842c",
+   "bebccd16c7c879fa83bcf22b824ddf3a92336cef00281afd49bdcccae166842c"
+  ],
+  "art/plain-xmas.png": [
+   4814,
+   "184075d5eb82b8a5a0bc6d53a604303a36db06847f6e430949d0247c437c36bd",
+   "184075d5eb82b8a5a0bc6d53a604303a36db06847f6e430949d0247c437c36bd"
+  ],
+  "art/xmas.png": [
+   5765,
+   "d457960e6df33759290e079b967dd760b769efd6a5ae1f3751ac6036cd24a6d3",
+   "d457960e6df33759290e079b967dd760b769efd6a5ae1f3751ac6036cd24a6d3"
+  ],
+  "css/app.css": [
+   52049,
+   "42f4fb28973eebbacd6c5aa6c367fa6936da16c2ff014986e99f9aa8ea682962"
+  ],
+  "fonts/saira-license.txt": [
+   4493,
+   "15698e92b26e825870a67c019d40fad6ba526931cf02fc1e7d050814203f498c"
+  ],
+  "fonts/saira.woff2": [
+   98912,
+   "d5f1ee1ce85a2f6611d76bcd98738132f4706b099dc167f02c2093a1ec5eb975"
+  ],
+  "index.html": [
+   3084,
+   "f64102a7549297a64cebb29e01d31f6dc8b279e2d121cc8fa7c636d1bfa77c59"
+  ],
+  "index.txt": [
+   3084,
+   "f64102a7549297a64cebb29e01d31f6dc8b279e2d121cc8fa7c636d1bfa77c59"
+  ],
+  "js/boxes.js": [
+   31031,
+   "91724874815425ff5854ba87054208b9b0b68a148c1254b9c6beba3df0edfb26"
+  ],
+  "js/draw.js": [
+   2524,
+   "39fb6e46e41d79c8f11276855818ccefb1f4c56a15b0ec7314407f48af7ee28f"
+  ],
+  "js/engine.js": [
+   173855,
+   "a7a70cc4a94d722757231ff3e77a67289992a0c1ca2f82f91f3a73ff5891a305"
+  ],
+  "js/icons.js": [
+   3536,
+   "600feb8fc039edffdc5c377745c98779250f8fa7f3e06c460c8c9fbf8ca05b44"
+  ],
+  "js/look.js": [
+   2692,
+   "ec0f8d18ea69e036d206b345c0acf5643c118d7dd6b6710ae09171bf2b56a8d2"
+  ],
+  "js/pages.js": [
+   36795,
+   "a3eb16d958a9b285471bde2c369d6061b1580402e1288638657f2a6e85f089f1"
+  ],
+  "js/parts.js": [
+   5139,
+   "3f31baeee7f094b11134c179f73a25e83466065e9e40d21ff7c4b5b71dabd48d"
+  ],
+  "js/pictures.js": [
+   3003,
+   "c11aa21c3372658ed2986eb49c61ca15985c7f6fe2903733034b16137e3b5b2d"
+  ],
+  "js/room.js": [
+   10581,
+   "e5ae8e22f49ab262b945911cc477d307eaab86ba3d66991a22b0fe38e0c2e2db"
+  ],
+  "js/sound.js": [
+   6449,
+   "2c77005535c58a2c9f6915e5b31d562baac6fb2aabf5aff9bb1cddf2512ce2f4"
+  ],
+  "js/stage.js": [
+   4560,
+   "62c9a9e014e2fb0921b69a2554ac25d9ebce01d45e3b8c64ce403c854794c9d8"
+  ],
+  "js/state.js": [
+   9498,
+   "813a4a33c73ba11d1ed8715b9481af0567b86b2f007391e91c2b126554e9705b"
+  ],
+  "js/text.js": [
+   6927,
+   "527d582d6049e9e25be96a9101c090fbe4a4d73f5639fad5c65ee5dff54785cc"
+  ],
+  "js/ui.js": [
+   81013,
+   "fddb8bbcbd7e2f0b8644a16a56cd0d203c04c24695215de1b3311d924f492ca6"
+  ],
+  "js/update.js": [
+   22635,
+   "5a8dabe4a8d19d72ecfac963fd148cf4dc99d35b88250f8e3dc525347a0186c7"
+  ],
+  "js/video.js": [
+   3843,
+   "f8b8dd36686cf446d5497076cd0c065e7ae9b575ceba36c45692bab07abe7324"
+  ],
+  "js/viewer.js": [
+   9670,
+   "9477e20154d814b09c7335de8d0e65d8febdad0f55baaa8bd521d587a831d373"
+  ],
+  "lib/three-license.txt": [
+   1081,
+   "8b378ebe60e2fe500158cb0ac71cb5e8b7d92953c2abcc63a0eb90499653b5bc"
+  ],
+  "lib/three.js": [
+   662262,
+   "6f9946166c84366cf75e91049ab7c707cd34f921757f2c6f1548a163ceb69875"
+  ],
+  "seal.json": [
+   14,
+   "605dea89ebd779657b455cae1f1a40740fa0a8cd870e00b9d89c959e25fa9745"
+  ],
+  "sound/fire.mp4": [
+   1527146,
+   "be4a35eab491567e56af339f83627de9e2c02b1b975077a9a0f4e2840b605142"
+  ],
+  "sound/music.mp3": [
+   2769008,
+   "c22da528bed8e372280d0b0e5d5793bb1ebdd19dbb881288e3adeb756a5cf407"
+  ],
+  "sound/rain-light.mp4": [
+   1982415,
+   "3b40477bcd8dc0a52ae86a60d037ca23dc9d9236b5786729702d09dfb8fd0c7e"
+  ],
+  "sound/rain-window.mp4": [
+   702857,
+   "2e55aa28a4cd01eba5c20961df216ec55b6a49e5919e13801ddbfe70d9432e5d"
+  ]
+ }
+}
