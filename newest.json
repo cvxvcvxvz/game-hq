@@ -1,8 +1,8 @@
 {
- "version": "0.12.4",
+ "version": "0.14.0",
  "date": "2026-12-20",
  "news": [
-  "codex  qol changes"
+  "you can script now and usage properly displays"
  ],
  "needs": [
   "desktop",
@@ -12,12 +12,12 @@
  "gone": [],
  "files": {
   "files.json": [
-   7052,
-   "0faaf314fd179256cf1e2d630c35133a3c8f9ef5f69c032a066b05e5855f914b"
+   7159,
+   "56547bcd8a36b19a5ee23f6e0437521b16620a3a6c57de8c54dda81996af1614"
   ],
   "README.md": [
-   3189,
-   "496c8394e3de4bb0580d7dbcd74a0a4648bd59934bf5885f897e7e00d763fba8"
+   3810,
+   "782b42b72ac5fb563f8b3290d55675c5e5a5aee84afb5d5a632055b728b56d71"
   ],
   "art/base-blue.png": [
    68215,
@@ -125,8 +125,8 @@
    "d457960e6df33759290e079b967dd760b769efd6a5ae1f3751ac6036cd24a6d3"
   ],
   "css/app.css": [
-   52049,
-   "42f4fb28973eebbacd6c5aa6c367fa6936da16c2ff014986e99f9aa8ea682962"
+   57387,
+   "0c23570e08c85158348d4a3237ec8fba865daf547c4403f8ebd47709f51ceeb7"
   ],
   "fonts/saira-license.txt": [
    4493,
@@ -145,28 +145,28 @@
    "f64102a7549297a64cebb29e01d31f6dc8b279e2d121cc8fa7c636d1bfa77c59"
   ],
   "js/boxes.js": [
-   31031,
-   "91724874815425ff5854ba87054208b9b0b68a148c1254b9c6beba3df0edfb26"
+   31869,
+   "0bda9e6adc8720f22187e696b9fec3edd5cfb6d517b25b8f8a91997fc7d9320d"
   ],
   "js/draw.js": [
    2524,
    "39fb6e46e41d79c8f11276855818ccefb1f4c56a15b0ec7314407f48af7ee28f"
   ],
   "js/engine.js": [
-   177481,
-   "ddeff755dda6e55b0498f8589be40fe95246787f077b9cc79dc7d645f4c440c3"
+   198030,
+   "001daac5f5757ae1ce73390db966d1ae6b4508d61bf138b82b9b6dfb4124f19a"
   ],
   "js/icons.js": [
-   3536,
-   "600feb8fc039edffdc5c377745c98779250f8fa7f3e06c460c8c9fbf8ca05b44"
+   3656,
+   "4cef374bba27ef1ae22fec788caee6dd788ea9832cfdb223869a8309acc71bed"
   ],
   "js/look.js": [
    2692,
    "ec0f8d18ea69e036d206b345c0acf5643c118d7dd6b6710ae09171bf2b56a8d2"
   ],
   "js/pages.js": [
-   36824,
-   "f5a04e52da8ada4c0a8ee2514b8a0a889c8781e6384bdf807f2380324bb46bf7"
+   37179,
+   "33cc8d747f2dcc87ebd420534269f41926273ad0f0f7ca2725f6c1bd1b217f93"
   ],
   "js/parts.js": [
    5139,
@@ -189,16 +189,20 @@
    "62c9a9e014e2fb0921b69a2554ac25d9ebce01d45e3b8c64ce403c854794c9d8"
   ],
   "js/state.js": [
-   9498,
-   "813a4a33c73ba11d1ed8715b9481af0567b86b2f007391e91c2b126554e9705b"
+   10629,
+   "0058e9cfa94949f0d7cb656051540bbe9ac7cac4d712875f9b63c6268b9f5469"
+  ],
+  "js/studio.js": [
+   35960,
+   "7bab09836031443ebddffe258f2e1bbf46006798c4fa6f89afbdc3f13186d415"
   ],
   "js/text.js": [
    6927,
    "527d582d6049e9e25be96a9101c090fbe4a4d73f5639fad5c65ee5dff54785cc"
   ],
   "js/ui.js": [
-   81142,
-   "72d0ea3a7d84e3f32c63a2b0be5a778f734d6a9e9380739a1b6a96543c60c8e4"
+   96206,
+   "2ae124ed1a011ba5f2d49c61e0f92963d2d5688432be36225a96c499aeabd46a"
   ],
   "js/update.js": [
    22635,
@@ -209,16 +213,16 @@
    "f8b8dd36686cf446d5497076cd0c065e7ae9b575ceba36c45692bab07abe7324"
   ],
   "js/viewer.js": [
-   9670,
-   "9477e20154d814b09c7335de8d0e65d8febdad0f55baaa8bd521d587a831d373"
+   16731,
+   "507e6625734194219ffd38b218c4748a54c8fe17a98e0473fcb945724c959727"
   ],
   "lib/three-license.txt": [
    1081,
    "8b378ebe60e2fe500158cb0ac71cb5e8b7d92953c2abcc63a0eb90499653b5bc"
   ],
   "lib/three.js": [
-   662262,
-   "6f9946166c84366cf75e91049ab7c707cd34f921757f2c6f1548a163ceb69875"
+   662331,
+   "3c7dad8a109a1287d475f411ecc053bb7f6b893ce86b8731907ff6fffbee07ee"
   ],
   "seal.json": [
    134,
