@@ -5,7 +5,7 @@ A desktop app for making games with Claude and Codex. You tell the head develope
 ## What you need
 - The Claude desktop app on Windows, with a paid Claude plan
 - Claude Code, signed in
-- Codex, signed in with a paid ChatGPT plan
+- Codex, and a paid ChatGPT plan to sign in with
 
 ## Set it up the first time
 Paste this in a new Claude chat:
@@ -13,6 +13,8 @@ Paste this in a new Claude chat:
 > Set up my own Game HQ app from https://github.com/cvxvcvxvz/game-hq. Read its README first. Make it my own private artifact, and tell me before you do anything else.
 
 When Claude is done, open the artifact in the Claude desktop app and press **Install as app**. Open Game HQ, press **Turn on**, and choose **Allow**. If you press Don't allow by mistake, the app can't work until you turn it on again with its button.
+
+Codex needs its own sign-in for Game HQ, also when your Codex app is signed in already. Press **Sign in to Codex** in Settings, under Claude and Codex. Game HQ keeps its Codex chats in `.codex-studio` in your user folder, so they never show up in your Codex app. Keep that folder private, your sign-in is in it.
 
 ## Get a new version
 Game HQ finds new versions by itself. Press **Update** on the bell. Claude asks for full access again after every new version. Press **Allow**.
@@ -31,5 +33,5 @@ Your chats, jobs and settings are in `Dev\GameHQ` in your user folder. An update
 5. First time: publish the files in `files` as a new private artifact, with the same paths. The title has to be exactly `Game HQ`, because that becomes the name of the app.
 6. Update: find the person's own Game HQ artifact and list its files. Put up only the files whose SHA-256 is different, and delete the ones in `gone`. Leave every other file alone. Keep the title `Game HQ`.
 7. Declare exactly these capabilities: `{"desktop": {}, "dictation": {}, "artifact": {}}`. The app needs `artifact` to update itself.
-8. Keep the artifact private. Don't touch the folder `Dev\GameHQ` on their PC.
+8. Keep the artifact private. Don't touch the folders `Dev\GameHQ` and `.codex-studio` on their PC.
 9. Tell the person to open the app again and press Allow when Claude asks for full access.

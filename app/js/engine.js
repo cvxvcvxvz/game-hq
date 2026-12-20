@@ -1,4 +1,4 @@
-export const VERSION = "0.12.3";
+export const VERSION = "0.12.4";
 export const NAMES = { claude: "Claude", codex: "Codex", cayden: "You", test: "Check-up", app: "Game HQ", job: "The job", plan: "The plan" };
 export const AGENTS = ["claude", "codex"];
 export const other = (who) => (who === "claude" ? "codex" : "claude");
@@ -146,8 +146,8 @@ async function clearOut(list) {
   return left;
 }
 
-function start(g, who, file, args) {
-  const child = hq.desktop.childProcess.spawn(file, args, { cwd: g.P.work });
+function start(g, who, file, args, env) {
+  const child = hq.desktop.childProcess.spawn(file, args, { cwd: g.P.work, ...(env ? { env } : {}) });
   const run = { who, child, seen: [], stderr: "", ended: false, stopped: false };
   g.run = run;
   run.done = new Promise((resolve) => {
@@ -266,7 +266,7 @@ export async function findSkills() {
   for (const g of hq.games) if (g.notes) for (const d of [".claude/skills", ".agents/skills", ".codex/skills"]) await walk(`${g.notes}/${d}`, 2, { from: g.name, root: `${g.notes}/${d}`, game: g.id });
   await walk(hq.home + "/.claude/skills", 3, { from: "Claude Code", root: hq.home + "/.claude/skills" });
   await walk(hq.home + "/.agents/skills", 2, { from: "this PC", root: hq.home + "/.agents/skills" });
-  await walk(hq.home + "/.codex/skills", 2, { from: "Codex", root: hq.home + "/.codex/skills" });
+  await walk(hisCodex() + "/skills", 2, { from: "Codex", root: hisCodex() + "/skills" });
   hq.skills = [...found.values()].sort((a, b) => a.name.localeCompare(b.name));
   return hq.skills;
 }
@@ -492,10 +492,50 @@ function keepMeter(who, list) {
   hooks.usage();
 }
 export const meterOf = (who) => (((hq.settings.meter || {})[who] || {}).list || []).filter((x) => x.back > Date.now());
+const hisCodex = () => hq.home + "/.codex";
+const ownCodex = () => hq.home + "/.codex-studio";
+const inOwn = () => `set "CODEX_HOME=${back(ownCodex())}"&& `;
 async function codexArgs(noPics) {
-  const section = (await readText(hq.home + "/.codex/config.toml")).split(/^\s*\[windows\]\s*$/m)[1] || "";
-  const found = section.split(/^\s*\[/m)[0].match(/^\s*sandbox\s*=\s*["'](\w+)["']/m);
-  return ["app-server", ...[...OFF, ...(noPics ? ["image_generation"] : [])].flatMap((f) => ["-c", `features.${f}=false`]), "-c", `windows.sandbox="${found ? found[1] : "unelevated"}"`];
+  const text = await readText(hisCodex() + "/config.toml");
+  const read = (part, key) => (part.split(/^\s*\[/m)[0].match(new RegExp(`^\\s*${key}\\s*=\\s*["']([^"'\\s]+)["']`, "m")) || [])[1];
+  const usual = ["model", "model_reasoning_effort"].map((key) => [key, read(text, key)]).filter(([, v]) => v);
+  return ["app-server", ...[...OFF, ...(noPics ? ["image_generation"] : [])].flatMap((f) => ["-c", `features.${f}=false`]), "-c", `windows.sandbox="${read(text.split(/^\s*\[windows\]\s*$/m)[1] || "", "sandbox") || "unelevated"}"`, ...usual.flatMap(([key, v]) => ["-c", `${key}="${v}"`])];
+}
+async function shownEnv(env) {
+  const run = probe("powershell.exe", ["-NoProfile", "-Command", "[Console]::OutputEncoding=[Text.Encoding]::UTF8;$all=@{};Get-ChildItem Env:|ForEach-Object{$all[$_.Name]=$_.Value};ConvertTo-Json -Compress $all"], env);
+  let text = "";
+  run.child.stdout.on("data", (d) => (text += d));
+  run.child.stdin.end().catch(() => {});
+  await run.done;
+  return pickJson(text) || {};
+}
+let envFound = null;
+async function codexEnv() {
+  await hq.desktop.fs.mkdir(ownCodex(), { recursive: true }).catch(() => {});
+  envFound ||= (async () => {
+    const own = { CODEX_HOME: back(ownCodex()) };
+    const [all, got] = await Promise.all([shownEnv(), shownEnv(own)]);
+    if (!Object.keys(all).length) envFound = null;
+    const kept = new Set(Object.keys(got).map((k) => k.toUpperCase()));
+    return { ...Object.fromEntries(Object.entries(all).filter(([k, v]) => /^\w+$/.test(k) && typeof v === "string" && !kept.has(k.toUpperCase()))), ...own };
+  })();
+  return envFound;
+}
+const MOVED = "Game HQ has its own place for Codex chats now, so your Codex app stays clean. Sign in once more.";
+const moved = () => !hq.settings.ownCodex && rooms().some((x) => x.state.agents.codex.session);
+export const whySignIn = (who) => (who === "codex" && hq.signed.codex === false && moved() ? MOVED : "");
+function settledIn() {
+  if (!hq.signed.codex || hq.settings.ownCodex) return;
+  hq.settings.ownCodex = Date.now();
+  saveSettings();
+}
+function tellMoved() {
+  const g = hq.games.find((x) => x.id === hq.settings.last) || hq.games[0];
+  if (!g || hq.settings.toldMoved || !whySignIn("codex")) return;
+  hq.settings.toldMoved = Date.now();
+  saveSettings();
+  add(g, { who: "app", text: MOVED, signIn: "codex" });
+  hooks.note(g, MOVED);
 }
 function talkTo(run) {
   const waiting = new Map();
@@ -542,17 +582,38 @@ async function letGo(run) {
   await Promise.race([run.done, wait(5000)]);
   run.end(null);
 }
-const generated = (thread) => `${hq.home}/.codex/generated_images/${thread}`;
-const using = new Set();
+const generated = (thread) => [hisCodex(), ownCodex()].map((dir) => `${dir}/generated_images/${thread}`);
 let tidying = Promise.resolve();
-function loose(id, on) {
-  const had = hq.settings.loose || [];
-  if (!id || had.includes(id) === on) return null;
-  hq.settings.loose = on ? [...had, id] : had.filter((x) => x !== id);
-  return saveSettings();
+let bringing = Promise.resolve();
+const bring = (id) => (bringing = bringing.then(() => copyOver(id)).catch(() => false));
+async function copyOver(id) {
+  const fs = hq.desktop.fs;
+  const find = async (dir, left) => {
+    const list = await fs.readdir(dir).catch(() => []);
+    const hit = list.find((e) => e.isFile && e.name.startsWith("rollout-") && e.name.includes(id));
+    if (hit) return [dir, hit.name];
+    if (left) for (const e of list) {
+      const got = e.isDirectory && (await find(`${dir}/${e.name}`, left - 1));
+      if (got) return got;
+    }
+    return null;
+  };
+  const [dir, name] = (await find(hisCodex() + "/archived_sessions", 0)) || (await find(hisCodex() + "/sessions", 3)) || [];
+  const day = /^rollout-(\d{4})-(\d\d)-(\d\d)T/.exec(name || "");
+  if (!day) return false;
+  const to = `${ownCodex()}/sessions/${day.slice(1).join("/")}`;
+  if (await fs.exists(`${to}/${name}`).catch(() => false)) return true;
+  try {
+    await fs.mkdir(to, { recursive: true });
+    await fs.copyFile(`${dir}/${name}`, `${to}/copy-${name}`);
+    await fs.rename(`${to}/copy-${name}`, `${to}/${name}`);
+    return true;
+  } catch {
+    await fs.rm(`${to}/copy-${name}`, { force: true }).catch(() => {});
+    return false;
+  }
 }
-const putBack = (line, id) => line.call("thread/archive", { threadId: id }).then(() => loose(id, false), (err) => /no rollout found/i.test(err.message) && loose(id, false));
-async function withCodex(job) {
+async function withHisCodex(job) {
   const run = probe(hq.apps.codex, await codexArgs());
   const line = talkTo(run);
   try {
@@ -563,15 +624,18 @@ async function withCodex(job) {
   }
 }
 async function putAway() {
-  const list = (hq.settings.loose || []).filter((id) => !using.has(id));
+  const list = hq.settings.loose || [];
   if (!list.length || !hq.apps.codex) return;
-  await withCodex(async (line) => {
-    for (const id of list) await putBack(line, id);
-  });
+  await withHisCodex(async (line) => {
+    for (const id of list) {
+      const gone = await line.call("thread/archive", { threadId: id }).then(() => true, (err) => /no rollout found/i.test(err.message));
+      if (gone) hq.settings.loose = hq.settings.loose.filter((x) => x !== id);
+    }
+  }).finally(saveSettings);
 }
 async function clearList() {
   if (hq.settings.cleared || !hq.apps.codex) return;
-  const count = await withCodex(async (line) => {
+  const count = await withHisCodex(async (line) => {
     const list = [];
     for (let cursor = null, page = 0; page < 40; page++) {
       const got = await line.call("thread/list", { limit: 100, cursor, modelProviders: [] });
@@ -580,7 +644,7 @@ async function clearList() {
       if (!cursor) break;
     }
     let n = 0;
-    for (const t of list) await line.call("thread/archive", { threadId: t.id }).then(() => (n += 1), () => loose(t.id, true));
+    for (const t of list) await line.call("thread/archive", { threadId: t.id }).then(() => (n += 1), () => (hq.settings.loose = [...(hq.settings.loose || []), t.id]));
     return n;
   });
   hq.settings.cleared = { at: Date.now(), count };
@@ -594,24 +658,20 @@ async function clearList() {
 const tidyCodex = (job) => (tidying = tidying.then(job).catch(() => {}));
 async function runCodex(g, prompt, { session, fresh, sealed, pick, pics, one, noPics, onText, onStep, onStart }) {
   await tidying;
+  const env = await codexEnv();
   if (g.halt) return { text: "", tools: [], error: "", session, stopped: true };
-  const mine = new Set();
-  const take = (id) => {
-    mine.add(id);
-    using.add(id);
-    return loose(id, true);
-  };
-  const run = start(g, "codex", hq.apps.codex, await codexArgs(noPics));
+  const run = start(g, "codex", hq.apps.codex, await codexArgs(noPics), env);
   const out = { text: "", tools: [], error: "", session };
   const agent = g.state.agents.codex;
   const line = talkTo(run);
   try {
     const hello = await line.hello();
+    if (/[\\/]\.codex[\\/]?$/.test(hello.codexHome || "")) throw new Error("Codex opened the folder of your Codex app instead of Game HQ's own, so nothing was sent.");
     const who = await line.call("account/read", {});
     out.init = { key: who.account ? who.account.type : "none", version: ((hello.userAgent || "").match(/\/([\w.-]+)/) || [])[1] || "", plan: who.account && who.account.planType };
     if (!who.account && who.requiresOpenaiAuth !== false) {
       out.signIn = "codex";
-      throw new Error("Codex isn't signed in on this PC.");
+      throw new Error(moved() ? MOVED : "Codex isn't signed in for Game HQ.");
     }
     if (who.account && /api/i.test(who.account.type)) throw new Error("Codex is set to use an API key, which costs extra. Sign in with ChatGPT first.");
     const read = await line.call("config/read", { includeLayers: false });
@@ -619,19 +679,20 @@ async function runCodex(g, prompt, { session, fresh, sealed, pick, pics, one, no
     const blender = !sealed && hq.links.Blender && hq.links.Blender.server;
     if (blender) servers[EYES] = { enabled: true, command: back(blender.command), args: blender.args || [], ...(blender.env ? { env: blender.env } : {}), enabled_tools: LOOK.Blender, startup_timeout_sec: 45, default_tools_approval_mode: "approve" };
     const params = { cwd: g.P.work, sandbox: g.job && !sealed ? "workspace-write" : "read-only", approvalPolicy: "never", developerInstructions: rules(g, "codex"), config: { mcp_servers: servers, sandbox_workspace_write: { writable_roots: [], network_access: false, exclude_slash_tmp: true, exclude_tmpdir_env_var: true } }, ...(pick.model ? { model: pick.model } : {}) };
-    let opened;
-    if (!fresh) {
-      await take(session);
-      await line.call("thread/unarchive", { threadId: session }).catch(() => {});
+    const brought = new Set();
+    const resume = async () => {
       try {
-        opened = await line.call("thread/resume", { threadId: session, ...params });
+        return await line.call("thread/resume", { threadId: session, ...params });
       } catch (err) {
-        if (!/active writer/i.test(err.message)) throw err;
-        opened = await line.call("thread/fork", { threadId: session, ...params });
+        if (/active writer/i.test(err.message)) return line.call("thread/fork", { threadId: session, ...params });
+        const id = /no rollout found|missing source rollout/i.test(err.message) && (err.message.match(/[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}/i) || [])[0];
+        if (!id || brought.has(id) || !(await bring(id))) throw err;
+        brought.add(id);
+        return resume();
       }
-    } else opened = await line.call("thread/start", params);
+    };
+    const opened = fresh ? await line.call("thread/start", params) : await resume();
     const thread = opened.thread.id;
-    await take(thread);
     out.session = thread;
     out.init.model = pick.model || opened.model || opened.thread.model;
     await line.call("thread/name/set", { threadId: thread, name: `Game HQ: ${g.job ? g.state.job.title : g.name} (${agent.part})` });
@@ -710,10 +771,7 @@ async function runCodex(g, prompt, { session, fresh, sealed, pick, pics, one, no
     }
   }
   if (run.stopped) out.stopped = true;
-  if (!run.ended) await Promise.race([Promise.all([...mine].map((id) => putBack(line, id))), run.done, wait(8000)]);
   await letGo(run);
-  for (const id of mine) using.delete(id);
-  if ([...mine].some((id) => (hq.settings.loose || []).includes(id))) tidyCodex(putAway);
   return out;
 }
 
@@ -736,7 +794,7 @@ async function ask(g, who, prompt, options = {}) {
   const quiet = { onText() {}, onStep() {} };
   const had = use.started;
   const out = await (who === "claude" ? runClaude : runCodex)(g, changed + prompt, { ...quiet, pics: [], ...options, pick: pickOf(g, who), session: use.session, fresh: !use.started });
-  const gone = /no conversation found|no rollout found|thread not found|not found for thread/i.test(out.error);
+  const gone = /no conversation found|no rollout found|missing source rollout|thread not found|not found for thread/i.test(out.error);
   if (had && !out.stopped && (gone || /prompt is too long|context window|context length/i.test(out.error))) {
     Object.assign(use, newAgent(use.part + 1), { recap: recapOf(g, who, g.log.length - 1), seen: use.seen });
     say(g, gone ? `${NAMES[who]}'s old chat isn't on this PC anymore, so it started a fresh one with your last messages.` : `${NAMES[who]}'s chat was too full to go on, so it started a fresh one with your last messages. Older things are only in the chat above and the notes.`);
@@ -759,6 +817,7 @@ async function ask(g, who, prompt, options = {}) {
     if (who === "codex" && out.init.key === "chatgpt") hq.signed.codex = "ChatGPT";
     g.state.seen = { ...(g.state.seen || {}), [who]: out.init };
   }
+  settledIn();
   if (out.signIn) hq.signed[who] = false;
   delete g.state.open;
   await save(g);
@@ -1012,7 +1071,7 @@ async function agree(g, who, draft, said) {
   if (!alone) {
     out = await turn(g, mate, true, { ask: READ(who), task: "reading the plan" });
     if (g.halt || !out || out.stopped) return say(g, "Stopped before the plan started.");
-    if (out.error) alone = noUsage(g, mate, out) ? "is out of usage" : "couldn't answer";
+    if (out.error) alone = out.signIn ? "isn't signed in" : noUsage(g, mate, out) ? "is out of usage" : "couldn't answer";
   }
   const { text, changed } = alone ? { text: draft, changed: false } : mergePlan(draft, out.text);
   add(g, { who: "plan", text, by: alone ? `planned by ${NAMES[who]} alone, ${NAMES[mate]} ${alone}` : changed ? `agreed by both, with a change from ${NAMES[mate]}` : "agreed by both" });
@@ -1124,11 +1183,11 @@ async function spot(g) {
   }
   if (!g.halt) g.active = true;
 }
-async function rest(g, until, text) {
+async function rest(g, until, text, over = () => false) {
   g.active = false;
   g.resting = true;
   doing(g, text);
-  while (!g.halt && !g.queue.length && Date.now() < until) await wait(500);
+  while (!g.halt && !g.queue.length && Date.now() < until && !over()) await wait(500);
   g.resting = false;
   await spot(g);
 }
@@ -1284,7 +1343,7 @@ async function retry(g, who, out, fails) {
     stuck(g, who, hands ? `"${name}" is waiting: ${hide(out.error)}` : `"${name}" can't get through to ${NAMES[who]}: ${hide(out.error)} It keeps trying.`, []);
   }
   await save(g);
-  await rest(g, until, limit ? `Waiting for ${NAMES[who]}'s plan limit${back ? `, goes on at ${clockOf(until)}` : ""}` : `${NAMES[who]} had a problem, trying again soon`);
+  await rest(g, until, limit ? `Waiting for ${NAMES[who]}'s plan limit${back ? `, goes on at ${clockOf(until)}` : ""}` : `${NAMES[who]} had a problem, trying again soon`, () => Boolean(out.signIn && hq.signed[who]));
 }
 function redone(room) {
   const g = room.job.parent;
@@ -1484,12 +1543,13 @@ async function pullRaw(g) {
   const got = [];
   if (!/^[\w-]+$/.test(thread || "")) return got;
   const taken = new Set(g.state.taken || []);
-  for (const f of (await filesIn(generated(thread), "", 2)).sort((a, b) => a.at - b.at)) {
+  const made = await Promise.all(generated(thread).map(async (dir) => (await filesIn(dir, "", 2)).map((f) => ({ ...f, dir }))));
+  for (const f of made.flat().sort((a, b) => a.at - b.at)) {
     if (taken.has(f.name) || !IS_PICTURE.test(f.name) || !f.size) continue;
     taken.add(f.name);
     const name = `raw pictures/${taken.size} - ${f.name.split("/").pop()}`;
     await hq.desktop.fs.mkdir(g.P.work + "/raw pictures", { recursive: true });
-    await hq.desktop.fs.copyFile(`${generated(thread)}/${f.name}`, `${g.P.work}/${name}`);
+    await hq.desktop.fs.copyFile(`${f.dir}/${f.name}`, `${g.P.work}/${name}`);
     got.push(name);
   }
   g.state.taken = [...taken];
@@ -2382,8 +2442,8 @@ export function modelName(g, who) {
   return pick.model ? pretty(pick.model) : pretty(g.state.agents[who].model || (hq.games.find((o) => o.state.agents[who].model && !pickOf(o, who).model) || { state: { agents: { [who]: {} } } }).state.agents[who].model) || "its usual model";
 }
 export const currentPick = pickOf;
-function probe(file, args) {
-  const child = hq.desktop.childProcess.spawn(file, args, { cwd: hq.root });
+function probe(file, args, env) {
+  const child = hq.desktop.childProcess.spawn(file, args, { cwd: hq.root, ...(env ? { env } : {}) });
   const run = { child, ended: false, stderr: "" };
   run.done = new Promise((resolve) => {
     run.end = (code, err) => {
@@ -2414,7 +2474,7 @@ export async function models(who, again) {
     await letGo(run);
     list = (got.models || []).map((m) => ({ value: m.value === "default" ? "" : m.value, name: pretty(m.resolvedModel) || m.displayName, usual: m.value === "default", text: String(m.description || "").replace(/^.*? \u00b7 /, ""), efforts: m.supportedEffortLevels || [] }));
   } else {
-    const run = probe(hq.apps.codex, await codexArgs());
+    const run = probe(hq.apps.codex, await codexArgs(), await codexEnv());
     const line = talkTo(run);
     await line.hello();
     const got = await line.call("model/list", {});
@@ -2798,17 +2858,8 @@ async function fromRunning() {
 }
 async function fromCodex(want) {
   if (!hq.apps.codex) return [];
-  const run = probe(hq.apps.codex, await codexArgs());
-  try {
-    const line = talkTo(run);
-    await line.hello();
-    const servers = ((await line.call("config/read", { includeLayers: false })).config || {}).mcp_servers || {};
-    return Object.entries(servers).filter(([name, c]) => kind(name) === want && c.command).map(([, c]) => ({ from: "Codex's settings", server: { command: c.command, args: c.args || [], ...(c.env ? { env: c.env } : {}) } }));
-  } catch {
-    return [];
-  } finally {
-    await letGo(run);
-  }
+  const servers = await withHisCodex(async (line) => ((await line.call("config/read", { includeLayers: false })).config || {}).mcp_servers || {}).catch(() => ({}));
+  return Object.entries(servers).filter(([name, c]) => kind(name) === want && c.command).map(([, c]) => ({ from: "Codex's settings", server: { command: c.command, args: c.args || [], ...(c.env ? { env: c.env } : {}) } }));
 }
 const saveLinks = () => hq.desktop.fs.writeFile(hq.root + "/data/connections.json", JSON.stringify({ mcpServers: Object.fromEntries(Object.entries(hq.links).map(([k, v]) => [k, v.server])), from: Object.fromEntries(Object.entries(hq.links).map(([k, v]) => [k, v.from])) }), "utf8");
 let finding = null;
@@ -2915,16 +2966,17 @@ export async function refind() {
 }
 export async function checkSignIn(who) {
   if (!hq.apps[who]) return;
-  const out = await hq.desktop.childProcess.exec(`"${back(hq.apps[who])}" ${who === "claude" ? "auth status" : "login status"}`, { timeout: 20000 }).catch(() => ({}));
+  const out = await hq.desktop.childProcess.exec(`${who === "claude" ? "" : inOwn()}"${back(hq.apps[who])}" ${who === "claude" ? "auth status" : "login status"}`, { timeout: 20000 }).catch(() => ({}));
   const text = `${out.stdout || ""}\n${out.stderr || ""}`;
   if (hq.signed[who] === undefined) hq.signed[who] = null;
   if (who === "claude" && /"loggedIn":\s*(true|false)/.test(text)) hq.signed.claude = /"loggedIn":\s*true/.test(text);
   if (who === "codex" && /not logged in|logged in using/i.test(text)) hq.signed.codex = /not logged in/i.test(text) ? false : /chatgpt/i.test(text) ? "ChatGPT" : true;
+  settledIn();
   hooks.signed(who);
 }
 const asking = {};
 export async function signIn(who) {
-  await hq.desktop.childProcess.exec(`start "Sign in" "${back(hq.apps[who])}" ${who === "claude" ? "auth login" : "login"}`);
+  await hq.desktop.childProcess.exec(`${who === "claude" ? "" : inOwn()}start "Sign in" "${back(hq.apps[who])}" ${who === "claude" ? "auth login" : "login"}`);
   const mine = (asking[who] = {});
   (async () => {
     const end = Date.now() + 180000;
@@ -3044,6 +3096,7 @@ export async function boot(desktop) {
   hq.home = slash(await desktop.os.homedir());
   hq.root = hq.home + "/Dev/GameHQ";
   await desktop.fs.mkdir(hq.root + "/data", { recursive: true });
+  await desktop.fs.mkdir(ownCodex(), { recursive: true }).catch(() => {});
   const saved = await readJson(hq.root + "/data/settings.json");
   hq.settings = { models: {}, autoSwap: true, swapAt: 0.6, replies: 6, notify: true, size: 16, last: "", ...(saved || {}) };
   hq.settings.games ||= [];
@@ -3084,6 +3137,7 @@ export async function ready() {
   await findSkills().catch(() => {});
   tidyCodex(clearList);
   tidyCodex(putAway);
+  checkSignIn("codex").then(tellMoved).catch(() => {});
   hq.set = true;
   for (const g of hq.games) await houseFolders(g);
   for (const g of hq.games) await oldPictures(g);

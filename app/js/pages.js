@@ -1,4 +1,4 @@
-import { hq, hooks, nameFrom, setYou, NAMES, AGENTS, CHECKS, VERSION, paints, deptOf, deptsOf, settle, startJob, startPlan, endPlan, dropPlan, dropJob, lockedStep, auto, setAuto, isClosed, deliver, currentPick, modelName, work, swap, send, meterOf, notesOf, readText, runChecks, stopOne, refind, findBlender, findStudio, findSkills, updateClaude, signIn, signingIn, checkSignIn, saveSettings, short, hide, back } from "./engine.js";
+import { hq, hooks, nameFrom, setYou, NAMES, AGENTS, CHECKS, VERSION, paints, deptOf, deptsOf, settle, startJob, startPlan, endPlan, dropPlan, dropJob, lockedStep, auto, setAuto, isClosed, deliver, currentPick, modelName, work, swap, send, meterOf, notesOf, readText, runChecks, stopOne, refind, findBlender, findStudio, findSkills, updateClaude, signIn, whySignIn, signingIn, checkSignIn, saveSettings, short, hide, back } from "./engine.js";
 import { el, rich } from "./text.js";
 import { ico } from "./icons.js";
 import { look, setLook, pcStill, NEON, NORMAL } from "./look.js";
@@ -368,7 +368,7 @@ function accounts() {
       const on = hq.signed[who];
       const name = { claude: "Claude Code", codex: "Codex" }[who];
       const version = hq.versions[who] ? `Version ${hq.versions[who]}` : "";
-      const text = !hq.apps[who] ? `Not found on this PC. Install ${name}, then open Game HQ again.` : !on && signingIn(who) ? "Finish it in the window that opened." : note[who] || (on === null ? `Couldn't check if you're signed in. ${version}` : version);
+      const text = !hq.apps[who] ? `Not found on this PC. Install ${name}, then open Game HQ again.` : !on && signingIn(who) ? "Finish it in the window that opened." : note[who] || (on === null ? `Couldn't check if you're signed in. ${version}` : whySignIn(who) || version);
       const enter = button(`Sign in to ${NAMES[who]}`, () => signIn(who).then(() => draw(), (err) => draw({ [who]: "Couldn't open the sign-in window: " + hide(err.message) })), "main");
       const update = button("Update", () => {
         draw({ claude: "Updating. This can take a few minutes." }, true);
