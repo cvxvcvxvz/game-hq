@@ -1,8 +1,8 @@
 {
- "version": "0.12.3",
+ "version": "0.12.4",
  "date": "2026-12-20",
  "news": [
-  "Update button now"
+  "codex  qol changes"
  ],
  "needs": [
   "desktop",
@@ -13,11 +13,11 @@
  "files": {
   "files.json": [
    7052,
-   "f9d7c317723a889c81dcdc0da878140c512af958b0781da5be7ec7adc4417911"
+   "0faaf314fd179256cf1e2d630c35133a3c8f9ef5f69c032a066b05e5855f914b"
   ],
   "README.md": [
-   2850,
-   "6af6cfa66ea3ca5c8c1829c5e88fec844c0f7e939b40c162d0e3799e3a22f0bd"
+   3189,
+   "496c8394e3de4bb0580d7dbcd74a0a4648bd59934bf5885f897e7e00d763fba8"
   ],
   "art/base-blue.png": [
    68215,
@@ -153,8 +153,8 @@
    "39fb6e46e41d79c8f11276855818ccefb1f4c56a15b0ec7314407f48af7ee28f"
   ],
   "js/engine.js": [
-   173855,
-   "a7a70cc4a94d722757231ff3e77a67289992a0c1ca2f82f91f3a73ff5891a305"
+   177481,
+   "ddeff755dda6e55b0498f8589be40fe95246787f077b9cc79dc7d645f4c440c3"
   ],
   "js/icons.js": [
    3536,
@@ -165,8 +165,8 @@
    "ec0f8d18ea69e036d206b345c0acf5643c118d7dd6b6710ae09171bf2b56a8d2"
   ],
   "js/pages.js": [
-   36795,
-   "a3eb16d958a9b285471bde2c369d6061b1580402e1288638657f2a6e85f089f1"
+   36824,
+   "f5a04e52da8ada4c0a8ee2514b8a0a889c8781e6384bdf807f2380324bb46bf7"
   ],
   "js/parts.js": [
    5139,
@@ -197,8 +197,8 @@
    "527d582d6049e9e25be96a9101c090fbe4a4d73f5639fad5c65ee5dff54785cc"
   ],
   "js/ui.js": [
-   81013,
-   "fddb8bbcbd7e2f0b8644a16a56cd0d203c04c24695215de1b3311d924f492ca6"
+   81142,
+   "72d0ea3a7d84e3f32c63a2b0be5a778f734d6a9e9380739a1b6a96543c60c8e4"
   ],
   "js/update.js": [
    22635,
